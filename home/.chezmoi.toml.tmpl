@@ -8,6 +8,9 @@
 {{- $name := promptStringOnce . "name" "Git name" "" -}}
 {{- $email := promptStringOnce . "email" "Git email" "" -}}
 
+{{- /* Plain `chezmoi diff` and `chezmoi apply` need to find this clone */}}
+sourceDir = {{ .chezmoi.workingTree | quote }}
+
 [data]
     profile = {{ $profile | quote }}
     name = {{ $name | quote }}

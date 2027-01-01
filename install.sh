@@ -140,6 +140,7 @@ backup() {
   local dest f
   dest="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
   for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/ignore \
+    .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh \
     .config/starship.toml .config/tmux/tmux.conf .config/wezterm/wezterm.lua \
     .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1; do
     if [ -e "$HOME/$f" ]; then

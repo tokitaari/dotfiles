@@ -17,3 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `windows/install.ps1` for the Windows side of WSL2
 - Package lists for Homebrew, dnf and apt
 - Lint and profile tests, plus pre-commit hooks (gitleaks, shellcheck, shfmt)
+
+### Fixed
+
+- `chezmoi diff` and `chezmoi apply` work after installation: the config now stores the path of the clone
+- `install.sh` also backs up existing files in `~/.config/shell`

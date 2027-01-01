@@ -31,6 +31,7 @@ On WSL2, also run this on the Windows side (PowerShell): `.\windows\install.ps1`
 Without root: `./install.sh --profile server --no-packages`. chezmoi is installed into `~/.local/bin`.
 
 Existing files are copied to `~/.dotfiles-backup/<timestamp>/`.
+chezmoi remembers the path of this clone. If you move it, run `./install.sh --no-packages` again.
 Personal settings that should not be versioned belong in `~/.config/shell/local.sh`.
 
 ## Maintenance
