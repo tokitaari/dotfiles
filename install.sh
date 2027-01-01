@@ -12,7 +12,7 @@ usage() {
 Usage: ./install.sh [--profile workstation|server|container] [--no-packages] [--dry-run]
   --profile      default: auto-detected
   --no-packages  configuration only, no package installation (no root needed)
-  --dry-run      show the changes without applying the dotfiles
+  --dry-run      show the changes, install and change nothing
 EOF
 }
 
@@ -47,9 +47,21 @@ detect_profile() {
     echo container
   elif [ -r /etc/os-release ] && grep -Eq '^ID="?(rhel|rocky|almalinux|centos)"?$' /etc/os-release; then
     echo server
+  elif [ "$(uname -s)" = Linux ] && ! is_wsl && ! has_desktop; then
+    echo server
   else
     echo workstation
   fi
+}
+
+# Display managers offer the installed desktops from these directories.
+# The systemd default target is no help: Ubuntu Server also uses graphical.target.
+has_desktop() {
+  local f
+  for f in /usr/share/xsessions/*.desktop /usr/share/wayland-sessions/*.desktop; do
+    if [ -e "$f" ]; then return 0; fi
+  done
+  return 1
 }
 
 is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
@@ -79,7 +91,11 @@ install_native() {
   fi
   if [ "$pm" = apt-get ]; then run_root apt-get update -q; fi
   while read -r pkg; do
-    case "$pkg" in '' | '#'*) continue ;; esac
+    case "$pkg" in
+      '' | '#'*) continue ;;
+      # RHEL images ship curl-minimal, which conflicts with curl
+      curl) if has curl; then continue; fi ;;
+    esac
     # One by one, so a missing package does not abort everything
     run_root "$pm" install -y -q "$pkg" </dev/null || warn "Not installed: $pkg"
   done <"$list"
@@ -125,14 +141,28 @@ install_linux_font() {
   rm -rf "$tmp"
 }
 
+# Servers have no Homebrew, and older distributions do not package starship
+install_starship() {
+  local script
+  if has starship || [ -x "$HOME/.local/bin/starship" ]; then return 0; fi
+  log "Installing starship into ~/.local/bin"
+  mkdir -p "$HOME/.local/bin"
+  if ! script="$(curl -fsSL https://starship.rs/install.sh)" ||
+    ! sh -c "$script" -- --yes --bin-dir "$HOME/.local/bin" >/dev/null; then
+    warn "Could not install starship, keeping the default prompt"
+  fi
+}
+
+# $1: directory to install into if chezmoi is missing
 ensure_chezmoi() {
+  PATH="$HOME/.local/bin:$PATH"
   has chezmoi && return 0
-  log "Installing chezmoi into ~/.local/bin"
+  log "Installing chezmoi into $1"
   has curl || die "curl is missing"
   local script
   script="$(curl -fsSL https://get.chezmoi.io)"
-  sh -c "$script" -- -b "$HOME/.local/bin"
-  PATH="$HOME/.local/bin:$PATH"
+  sh -c "$script" -- -b "$1"
+  PATH="$1:$PATH"
 }
 
 # Back up existing files that chezmoi would replace
@@ -164,22 +194,27 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
       install_homebrew
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then install_linux_font; fi
       ;;
-    *) install_native "$PROFILE" ;;
+    server)
+      install_native server
+      install_starship
+      ;;
+    container) install_native container ;;
   esac
 fi
 
-ensure_chezmoi
 export DOTFILES_PROFILE="$PROFILE"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
+  ensure_chezmoi "$tmp/bin"
   chezmoi --source "$REPO_DIR" --config "$tmp/chezmoi.toml" --persistent-state "$tmp/state.boltdb" \
     init --promptDefaults
   chezmoi --source "$REPO_DIR" --config "$tmp/chezmoi.toml" --persistent-state "$tmp/state.boltdb" diff
   exit 0
 fi
 
+ensure_chezmoi "$HOME/.local/bin"
 backup
 if [ -t 0 ]; then
   chezmoi init --source "$REPO_DIR" --apply

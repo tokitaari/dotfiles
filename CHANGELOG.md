@@ -26,3 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh` also backs up existing files in `~/.config/shell`
 - WezTerm on Windows finds versioned distributions such as `Ubuntu-26.04`
 - README shows a Windows install command that works with the default execution policy
+- Linux machines without a desktop are detected as `server` instead of `workstation`
+- The `server` profile installs Starship into `~/.local/bin`
+- The `container` profile no longer gets the tmux and Starship configuration
+- `install.sh --dry-run` no longer installs chezmoi into `~/.local/bin`
+- The `server` and `container` profiles install `curl`, which the installer needs

@@ -5,7 +5,7 @@ Cross-platform dotfiles for macOS, WSL2, Ubuntu/Debian, RHEL-based distributions
 Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script detects one of three profiles:
 
 - **workstation**: full toolset via Homebrew, terminal and font setup
-- **server**: lean shell, Git, tmux and prompt configuration, usable without root (`--no-packages`)
+- **server**: lean shell, Git, tmux and prompt configuration, usable without root
 - **container**: minimal shell and Git setup
 
 Existing dotfiles are backed up before they are replaced.
@@ -32,10 +32,15 @@ WezTerm then opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if th
 | Profile | Packages | Configuration |
 |---|---|---|
 | `workstation` | Homebrew (`packages/Brewfile`) | everything |
-| `server` | dnf/apt (`packages/server.txt`) | shell, Git, tmux, prompt |
+| `server` | dnf/apt (`packages/server.txt`), Starship | shell, Git, tmux, prompt |
 | `container` | dnf/apt (`packages/container.txt`) | shell, Git |
 
-Without root: `./install.sh --profile server --no-packages`. chezmoi is installed into `~/.local/bin`.
+Auto-detection picks `container` inside containers, and `server` on RHEL-based distributions and on Linux without a desktop.
+Everything else, including macOS and Ubuntu on WSL2, is a `workstation`. Override it with `--profile`.
+
+Without root: `./install.sh --profile server --no-packages`. This skips Starship too.
+If the machine has no `sudo`, leave out `--no-packages`: only the system packages are skipped then.
+chezmoi and Starship are installed into `~/.local/bin`.
 
 Existing files are copied to `~/.dotfiles-backup/<timestamp>/`.
 chezmoi remembers the path of this clone. If you move it, run `./install.sh --no-packages` again.
@@ -51,6 +56,7 @@ prek install        # enable Git hooks
 ```
 
 Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
-(see [ci.yml](.github/workflows/ci.yml)). Package installation and the Windows script are not covered.
+(see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
+`server` profile on Debian and Rocky Linux only, and the Windows script is not covered.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

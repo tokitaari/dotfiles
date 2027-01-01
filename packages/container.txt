@@ -1,3 +1,5 @@
+ca-certificates
+curl
 git
 neovim
 ripgrep

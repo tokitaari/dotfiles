@@ -4,3 +4,7 @@
 .config/atuin
 .config/powershell
 {{ end }}
+{{ if eq .profile "container" }}
+.config/starship.toml
+.config/tmux
+{{ end }}

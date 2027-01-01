@@ -20,6 +20,13 @@ if [ "${1:-}" != --profiles ]; then
 fi
 [ "${1:-}" != --lint ] || exit 0
 
+# A dry run leaves HOME untouched
+tmp="$(mktemp -d)"
+HOME="$tmp" ./install.sh --profile server --dry-run </dev/null >/dev/null
+test -z "$(find "$tmp" -type f)"
+rm -rf "$tmp"
+echo "ok: dry run"
+
 for profile in workstation server container; do
   tmp="$(mktemp -d)"
   mkdir -p "$tmp/.config/shell"
@@ -37,6 +44,13 @@ for profile in workstation server container; do
     test -f "$tmp/.config/wezterm/wezterm.lua"
   else
     test ! -e "$tmp/.config/wezterm"
+  fi
+  if [ "$profile" = container ]; then
+    test ! -e "$tmp/.config/tmux"
+    test ! -e "$tmp/.config/starship.toml"
+  else
+    test -f "$tmp/.config/tmux/tmux.conf"
+    test -f "$tmp/.config/starship.toml"
   fi
   rm -rf "$tmp"
   echo "ok: $profile"

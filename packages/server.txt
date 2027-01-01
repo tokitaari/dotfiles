@@ -1,5 +1,7 @@
 # One package per line. Unavailable packages are skipped.
 # On RHEL, some of these come from EPEL.
+ca-certificates
+curl
 git
 tmux
 zsh

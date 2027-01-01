@@ -46,12 +46,11 @@ jobs:
           - name: Debian 13
             runner: ubuntu-24.04
             container: debian:13
-            setup: apt-get update -q && apt-get install -y -q ca-certificates curl git zsh
-          # Rocky ships curl-minimal, which conflicts with the curl package
+            setup: apt-get update -q && apt-get install -y -q ca-certificates git
           - name: Rocky Linux 9
             runner: ubuntu-24.04
             container: quay.io/rockylinux/rockylinux:9
-            setup: dnf install -y -q git zsh
+            setup: dnf install -y -q git
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     timeout-minutes: 15
@@ -63,6 +62,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # As root in a bare image, so this also installs curl and zsh
+      - name: Install the server profile with packages
+        if: matrix.container
+        run: |
+          HOME="$(mktemp -d)"
+          export HOME
+          ./install.sh --profile server
+          "$HOME/.local/bin/starship" --version
       - name: Apply each profile
         run: |
           bash --version | head -n 1
