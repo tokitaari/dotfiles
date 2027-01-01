@@ -20,7 +20,13 @@ git clone https://github.com/tokitaari/dotfiles.git ~/dotfiles && cd ~/dotfiles
 ./install.sh                  # profile is auto-detected
 ```
 
-On WSL2, also run this on the Windows side (PowerShell): `.\windows\install.ps1`
+On WSL2, also run this on the Windows side (PowerShell). The bypass applies to this one run only:
+
+```powershell
+cd \\wsl.localhost\<distribution>\home\<user>\dotfiles
+powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
+```
+
 WezTerm then opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
 
 | Profile | Packages | Configuration |

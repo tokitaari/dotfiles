@@ -23,3 +23,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chezmoi diff` and `chezmoi apply` work after installation: the config now stores the path of the clone
 - `install.sh` also backs up existing files in `~/.config/shell`
 - WezTerm on Windows finds versioned distributions such as `Ubuntu-26.04`
+- README shows a Windows install command that works with the default execution policy
