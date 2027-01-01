@@ -15,7 +15,7 @@ Existing dotfiles are backed up before they are replaced.
 ## Installation
 
 ```sh
-git clone <repo> ~/dotfiles && cd ~/dotfiles
+git clone https://github.com/tokitaari/dotfiles.git ~/dotfiles && cd ~/dotfiles
 ./install.sh --dry-run        # preview first
 ./install.sh                  # profile is auto-detected
 ```
