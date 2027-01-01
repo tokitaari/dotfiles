@@ -1,4 +1,6 @@
 # An existing ~/.gitconfig overrides these values.
+[include]
+	path = common
 [user]
 {{- if .name }}
 	name = {{ .name | quote }}
@@ -6,8 +8,6 @@
 {{- if .email }}
 	email = {{ .email | quote }}
 {{- end }}
-[init]
-	defaultBranch = main
 [core]
 	autocrlf = input
 {{- if lookPath "delta" }}
@@ -18,22 +18,3 @@
 	navigate = true
 	line-numbers = true
 {{- end }}
-[pull]
-	rebase = true
-[push]
-	autoSetupRemote = true
-[fetch]
-	prune = true
-[rebase]
-	autoStash = true
-[merge]
-	conflictStyle = diff3
-[diff]
-	algorithm = histogram
-	colorMoved = default
-[rerere]
-	enabled = true
-[alias]
-	lg = log --graph --decorate --oneline --all
-	unstage = restore --staged
-	last = log -1 --stat

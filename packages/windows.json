@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Git",
+    "command": "git",
+    "scoop": "main/git",
+    "type": "inno",
+    "display": "^Git$",
+    "version": "2.56.1.2",
+    "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe",
+    "sha256": "4666C08263A3D9E2B2631CC27A4B4B4FAC67CE9815470B8FE10219DC09BD8B1F"
+  },
+  {
+    "name": "PowerShell 7",
+    "command": "pwsh",
+    "scoop": "main/pwsh",
+    "type": "msi",
+    "display": "^PowerShell 7-x64$",
+    "version": "7.6.6",
+    "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.msi",
+    "sha256": "958838FF55091E1C8705D89EFED0CC7E8245A3A6EF6C0CCFAE20015227108AD8"
+  },
+  {
+    "name": "Starship",
+    "command": "starship",
+    "scoop": "main/starship",
+    "type": "msi",
+    "display": "^starship$",
+    "version": "1.28.1",
+    "url": "https://github.com/starship/starship/releases/download/v1.28.1/starship-x86_64-pc-windows-msvc.msi",
+    "sha256": "32AC4690FCEEE61CB7D8E66232D6F8D8CC11FDE13E26443FC291729CFF371BC9"
+  },
+  {
+    "name": "Azure CLI",
+    "command": "az",
+    "scoop": "main/azure-cli",
+    "type": "msi",
+    "display": "^Microsoft Azure CLI",
+    "version": "2.94.1",
+    "url": "https://github.com/Azure/azure-cli/releases/download/azure-cli-2.94.1/azure-cli-2.94.1-x64.msi",
+    "sha256": "EC52EA7F2B1FFDB0A5B176EF5AC4EC0A3274E84E0285B2DF0FEDFCBBD56D53A6"
+  },
+  {
+    "name": "WezTerm",
+    "command": "wezterm",
+    "scoop": "extras/wezterm",
+    "type": "wezterm",
+    "display": "^WezTerm",
+    "url": "https://github.com/wezterm/wezterm/releases/download/20240203-110809-5046fc22/WezTerm-windows-20240203-110809-5046fc22.zip",
+    "sha256": "57e5d03b585303d81e8b8e96d1230362852eb39aca92b3b29c7a42cfb82f9ac4"
+  },
+  {
+    "name": "JetBrainsMono Nerd Font",
+    "scoop": "nerd-fonts/JetBrainsMono-NF",
+    "type": "font",
+    "url": "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.zip",
+    "sha256": "fab782a66f7d3019da64f6572db9fc5d3a4bcb19f9fa13e2d8a62e3693d6396e"
+  }
+]

@@ -1,26 +1,293 @@
-# Windows side of WSL2: terminal, font, configuration
+# Windows side: programs, font and configuration for one user,
+# or programs and font only for everyone
 #Requires -Version 5.1
-$ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
+param(
+    [ValidateSet('CurrentUser', 'AllUsers')][string]$Scope,
+    [switch]$NoPackages,
+    [switch]$DryRun,
+    [switch]$Uninstall
+)
 
-foreach ($id in 'wez.wezterm', 'DEVCOM.JetBrainsMonoNerdFont', 'Microsoft.PowerShell', 'Starship.Starship') {
-    winget install --exact --id $id --accept-package-agreements --accept-source-agreements
+# AppLocker and App Control restrict scripts this way. Nothing below would work.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Host "ERROR: A company policy restricts PowerShell scripts on this machine ($($ExecutionContext.SessionState.LanguageMode)). Nothing was changed; ask your administrator."
+    exit 1
+}
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue' # Downloads are very slow with it in 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+$repo = Split-Path -Parent $PSScriptRoot
+$dot = "$repo\home\dot_config"
+# Assigned first: 5.1 would pass the JSON array on as one object
+$packages = Get-Content -Raw "$repo\packages\windows.json" | ConvertFrom-Json
+# Programs and font for everyone, no settings. Only the list for -Uninstall is kept here.
+$machineDir = "$env:ProgramFiles\dotfiles"
+$userState = "$env:LOCALAPPDATA\dotfiles\install.json"
+$scoop = if ($env:SCOOP) { $env:SCOOP } else { "$HOME\scoop" }
+$fontsKey = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$gitInclude = "[include]`n`tpath = common`n"
+$shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WezTerm.lnk"
+$identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+$isAdmin = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$failed = @()
+
+function Write-Step([string]$Text) { Write-Host "==> $Text" }
+function Stop-Install([string]$Text) { Write-Host "ERROR: $Text"; exit 1 }
+
+#region Choice
+function Show-Choice([string]$Suggested, [string]$Reason) {
+    $names = $packages.name -join ', '
+    if ($NoPackages) { $names = 'nothing, configuration only' }
+    $mark = @{ $Suggested = "  (suggested: $Reason)" }
+    Write-Host @"
+Install on this machine for:
+  1) only me$($mark['CurrentUser'])
+     installs:   $names
+     sets up:    your Git, PowerShell, Starship and terminal settings
+     leaves out: WSL, anything for other users
+  2) all users, needs administrator rights$($mark['AllUsers'])
+     installs:   $($packages.name -join ', ')
+     sets up:    nothing, run "only me" afterwards for your own settings
+     leaves out: WSL, settings for any user
+"@
+}
+
+function Read-Scope {
+    $suggested = 'CurrentUser'
+    $reason = 'no administrator rights needed'
+    if ($isAdmin -and (Test-Path "$machineDir\install.json")) {
+        $suggested = 'AllUsers'
+        $reason = 'last choice'
+    } elseif (Test-Path $userState) {
+        $reason = 'last choice'
+    } elseif (Test-Path "$machineDir\install.json") {
+        $reason = 'the programs are there, your settings are not'
+    }
+    Show-Choice $suggested $reason
+    if ($DryRun -or -not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $suggested }
+    $default = if ($suggested -eq 'AllUsers') { '2' } else { '1' }
+    while ($true) {
+        switch ((Read-Host "Choice [$default]").Trim()) {
+            '' { return $suggested }
+            '1' { return 'CurrentUser' }
+            '2' { return 'AllUsers' }
+        }
+    }
+}
+#endregion
+
+#region State: what was installed, so that -Uninstall removes nothing else
+function Read-State([string]$Path) {
+    $state = @{ packages = @(); files = @() }
+    if (Test-Path $Path) {
+        $json = Get-Content -Raw $Path | ConvertFrom-Json
+        $state.packages = @($json.packages)
+        $state.files = @($json.files)
+    }
+    $state
+}
+
+function Save-State([string]$Path) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
+    # 5.1 otherwise writes some arrays as objects with "value" and "Count"
+    Remove-TypeData System.Array -ErrorAction SilentlyContinue
+    $script:state | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $Path
 }
 
 function Copy-WithBackup([string]$Source, [string]$Target) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Target) | Out-Null
-    if (Test-Path $Target) { Copy-Item $Target "$Target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+    $hash = (Get-FileHash $Source).Hash
+    $old = $script:state.files | Where-Object { $_.path -eq $Target }
+    $backup = if ($old) { $old.backup } else { $null }
+    if ((Test-Path $Target) -and (Get-FileHash $Target).Hash -ne $hash) {
+        $copy = "$Target.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
+        Copy-Item $Target $copy
+        # Keep the first backup: later ones are older versions of these dotfiles
+        if (-not $old) { $backup = $copy }
+    }
     Copy-Item $Source $Target -Force
-    Write-Host "==> $Target"
+    $script:state.files = @($script:state.files | Where-Object { $_.path -ne $Target }) +
+        [pscustomobject]@{ path = $Target; hash = $hash; backup = $backup }
+    Write-Step $Target
 }
 
-Copy-WithBackup "$repo\home\dot_config\wezterm\wezterm.lua" "$HOME\.config\wezterm\wezterm.lua"
-Copy-WithBackup "$repo\home\dot_config\starship.toml" "$HOME\.config\starship.toml"
+function Undo-Files {
+    foreach ($file in $script:state.files) {
+        if (-not (Test-Path $file.path)) { continue }
+        if ((Get-FileHash $file.path).Hash -ne $file.hash) {
+            Write-Warning "Kept, because it was changed: $($file.path)"
+            continue
+        }
+        Remove-Item $file.path
+        if ($file.backup -and (Test-Path $file.backup)) { Move-Item $file.backup $file.path }
+        Write-Step "Removed or restored $($file.path)"
+    }
+}
+#endregion
 
-# PowerShell 7 profile path (handles redirected Documents folders)
-$docs = [Environment]::GetFolderPath('MyDocuments')
-Copy-WithBackup "$repo\home\dot_config\powershell\profile.ps1" "$docs\PowerShell\profile.ps1"
+#region Programs and font
+function Test-Font([string[]]$Roots) {
+    foreach ($root in $Roots) {
+        $key = Get-Item "${root}:\$fontsKey" -ErrorAction SilentlyContinue
+        if ($key -and ($key.GetValueNames() | Where-Object { "$_ $($key.GetValue($_))" -match 'JetBrainsMono ?N(erd ?Font|F)' })) { return $true }
+    }
+    $false
+}
 
+function Get-Uninstall([string]$Display) {
+    Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match $Display } | Select-Object -First 1
+}
+
+# Make new fonts usable in this session without signing out
+function Publish-Font([string]$Directory) {
+    try {
+        Add-Type -Namespace Dotfiles -Name Native -MemberDefinition @'
+[DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceW(string path);
+[DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+'@
+        Get-ChildItem $Directory -Filter 'JetBrainsMonoNerdFont-*.ttf' | ForEach-Object { [void][Dotfiles.Native]::AddFontResourceW($_.FullName) }
+        $result = [IntPtr]::Zero
+        [void][Dotfiles.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1d, [IntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$result)
+    } catch {
+        Write-Warning 'The font is installed, but needs a new sign-in before programs see it.'
+    }
+}
+
+function Invoke-Scoop {
+    # A separate process, because Scoop changes session settings and calls exit
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$scoop\apps\scoop\current\bin\scoop.ps1" @args | Out-Host
+}
+
+function Install-Scoop {
+    if (Test-Path "$scoop\apps\scoop\current\bin\scoop.ps1") { return }
+    Write-Step "Installing Scoop into $scoop (official installer)"
+    $file = "$env:TEMP\install-scoop.ps1"
+    Invoke-WebRequest -UseBasicParsing https://get.scoop.sh -OutFile $file
+    $options = @()
+    if ($isAdmin) { $options = @('-RunAsAdmin') }
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $file @options | Out-Host
+    Remove-Item $file
+    if (-not (Test-Path "$scoop\apps\scoop\current\bin\scoop.ps1")) { throw 'the Scoop installer failed' }
+}
+
+function Install-ForUser {
+    foreach ($package in $packages) {
+        $app = Split-Path -Leaf $package.scoop
+        $bucket = Split-Path -Parent $package.scoop
+        $present = if ($package.type -eq 'font') {
+            Test-Font HKLM, HKCU
+        } else {
+            (Test-Path "$scoop\apps\$app\current") -or (Get-Command $package.command -CommandType Application -ErrorAction SilentlyContinue) -or
+            (Get-Uninstall $package.display) -or ($package.type -eq 'wezterm' -and (Test-Path "$env:ProgramFiles\WezTerm\wezterm-gui.exe"))
+        }
+        if ($present) {
+            Write-Step "$($package.name) is already installed"
+            continue
+        }
+        Write-Step "Installing $($package.name)"
+        try {
+            Install-Scoop
+            $env:Path = "$scoop\shims;$env:Path"
+            if ($bucket -ne 'main' -and -not (Test-Path "$scoop\buckets\$bucket")) { Invoke-Scoop bucket add $bucket }
+            Invoke-Scoop install $package.scoop
+            if (-not (Test-Path "$scoop\apps\$app\current")) { throw 'Scoop reported an error' }
+            $script:state.packages += $package.name
+            if ($package.type -eq 'font') { Publish-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" }
+        } catch {
+            Write-Warning "$($package.name): $_"
+            $script:failed += $package.name
+        }
+    }
+    # AppLocker and App Control often allow no programs in user folders
+    $exe = "$scoop\apps\starship\current\starship.exe"
+    if (Test-Path $exe) {
+        try { & $exe --version | Out-Null } catch {
+            Write-Warning "Windows does not start programs from $scoop, probably because of a company policy: $_"
+            $script:failed += 'permission to start programs from your user folder'
+        }
+    }
+}
+
+function Get-Download($Package, [string]$Directory) {
+    New-Item -ItemType Directory -Force -Path $Directory | Out-Null
+    $file = Join-Path $Directory (Split-Path -Leaf $Package.url)
+    Invoke-WebRequest -UseBasicParsing $Package.url -OutFile $file
+    if ((Get-FileHash $file).Hash -ne $Package.sha256) {
+        Remove-Item $file
+        throw 'the checksum of the download is wrong'
+    }
+    $file
+}
+
+function Invoke-Installer([string]$File, [string]$Arguments) {
+    $process = Start-Process $File -ArgumentList $Arguments -Wait -PassThru
+    # 3010: installed, needs a restart
+    if ($process.ExitCode -notin 0, 3010) { throw "the installer returned $($process.ExitCode)" }
+}
+
+function Install-Font([string]$Archive, [string]$Directory) {
+    Expand-Archive $Archive "$Directory\font" -Force
+    foreach ($file in Get-ChildItem "$Directory\font" -Filter 'JetBrainsMonoNerdFont-*.ttf') {
+        Copy-Item $file.FullName "$env:windir\Fonts" -Force
+        New-ItemProperty "HKLM:\$fontsKey" -Name "$($file.BaseName) (TrueType)" -Value $file.Name -Force | Out-Null
+    }
+    Publish-Font "$env:windir\Fonts"
+}
+
+function Install-WezTerm([string]$Archive, [string]$Directory) {
+    Expand-Archive $Archive "$Directory\wezterm" -Force
+    $source = Get-ChildItem "$Directory\wezterm" -Directory | Select-Object -First 1
+    New-Item -ItemType Directory -Force "$env:ProgramFiles\WezTerm" | Out-Null
+    # Copied, not moved: files must get the permissions of Program Files
+    Copy-Item "$($source.FullName)\*" "$env:ProgramFiles\WezTerm" -Recurse -Force
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+    $link.TargetPath = "$env:ProgramFiles\WezTerm\wezterm-gui.exe"
+    $link.Save()
+}
+
+function ConvertTo-FullVersion([string]$Text) {
+    $parts = @(($Text -replace '[^\d.].*').Split('.') | Where-Object { $_ }) + '0', '0', '0', '0'
+    [version]($parts[0..3] -join '.')
+}
+
+function Install-ForMachine {
+    # Not in TEMP: other programs of this user could swap a file before it runs
+    $downloads = "$machineDir\downloads"
+    foreach ($package in $packages) {
+        $entry = if ($package.display) { Get-Uninstall $package.display }
+        $present = switch ($package.type) {
+            'font' { Test-Font HKLM }
+            'wezterm' { $entry -or (Test-Path "$env:ProgramFiles\WezTerm\wezterm-gui.exe") }
+            default { $entry -and (ConvertTo-FullVersion $entry.DisplayVersion) -ge (ConvertTo-FullVersion $package.version) }
+        }
+        if ($present) {
+            Write-Step "$($package.name) is already installed"
+            continue
+        }
+        Write-Step "Installing $($package.name)"
+        try {
+            $file = Get-Download $package $downloads
+            switch ($package.type) {
+                'msi' { Invoke-Installer msiexec.exe "/i `"$file`" /qn /norestart" }
+                'inno' { Invoke-Installer $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /ALLUSERS' }
+                'font' { Install-Font $file $downloads }
+                'wezterm' { Install-WezTerm $file $downloads }
+            }
+            # An older version that was here before stays after -Uninstall
+            if (-not $entry) { $script:state.packages += $package.name }
+        } catch {
+            Write-Warning "$($package.name): $_"
+            $script:failed += $package.name
+        }
+    }
+    Remove-Item $downloads -Recurse -Force -ErrorAction SilentlyContinue
+}
+#endregion
+
+#region Configuration for one user
 # Set the font for all Windows Terminal profiles, unless a Nerd Font is set already
 function Set-TerminalFont([string]$Path, [string]$Face) {
     $manual = "set the font to '$Face' by hand (Settings > Defaults > Appearance)"
@@ -51,11 +318,144 @@ function Set-TerminalFont([string]$Path, [string]$Face) {
     Write-Host "==> $Path"
 }
 
-# Store, Preview and unpackaged versions
-foreach ($dir in 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState',
-    'Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState', 'Microsoft\Windows Terminal') {
-    $file = "$env:LOCALAPPDATA\$dir\settings.json"
-    if (Test-Path $file) { Set-TerminalFont $file 'JetBrainsMono Nerd Font' }
+# Existing Git settings stay, and win because the include comes first
+function Add-GitInclude([string]$Path) {
+    $text = if (Test-Path $Path) { [IO.File]::ReadAllText($Path) } else { '' }
+    if ($text -match '(?m)^\s*path\s*=\s*common\s*$') { return }
+    if ($text) { Copy-Item $Path "$Path.bak-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+    [IO.File]::WriteAllText($Path, $gitInclude + $text, (New-Object Text.UTF8Encoding $false))
+    Write-Step $Path
 }
 
-Write-Host 'Note: WezTerm opens "Ubuntu" or the newest "Ubuntu-XX.YY". For another WSL distribution, set default_domain in wezterm.lua.'
+function Remove-GitInclude([string]$Path) {
+    if (-not (Test-Path $Path)) { return }
+    $text = [IO.File]::ReadAllText($Path).Replace($gitInclude, '')
+    if ($text) { [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding $false)) } else { Remove-Item $Path }
+}
+
+function Test-ProfilePolicy([string]$Documents) {
+    $pwsh = "$scoop\apps\pwsh\current\pwsh.exe"
+    if (-not (Test-Path $pwsh)) {
+        $command = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $command) { return }
+        $pwsh = $command.Source
+    }
+    # The bypass of this run is inherited through this variable
+    $bypass = $env:PSExecutionPolicyPreference
+    $env:PSExecutionPolicyPreference = $null
+    try { $policy = & $pwsh -NoProfile -Command Get-ExecutionPolicy } catch { return } finally { $env:PSExecutionPolicyPreference = $bypass }
+    if ($policy -in 'Restricted', 'AllSigned') {
+        Write-Warning "PowerShell 7 will not load the profile: the execution policy is $policy. 'Set-ExecutionPolicy RemoteSigned -Scope CurrentUser' changes it, unless your company sets it."
+    } elseif ($policy -eq 'RemoteSigned' -and $Documents.StartsWith('\\')) {
+        Write-Warning "Your Documents folder is on a network share. If PowerShell 7 refuses to load the profile, ask your administrator to trust that server."
+    }
+}
+
+function Set-UserConfig {
+    Copy-WithBackup "$dot\wezterm\wezterm.lua" "$HOME\.config\wezterm\wezterm.lua"
+    Copy-WithBackup "$dot\starship.toml" "$HOME\.config\starship.toml"
+    Copy-WithBackup "$dot\git\common" "$HOME\.config\git\common"
+    Copy-WithBackup "$dot\git\ignore" "$HOME\.config\git\ignore"
+    Add-GitInclude "$HOME\.config\git\config"
+
+    # PowerShell 7 profile path (handles redirected Documents folders)
+    $docs = [Environment]::GetFolderPath('MyDocuments')
+    Copy-WithBackup "$dot\powershell\profile.ps1" "$docs\PowerShell\profile.ps1"
+    Test-ProfilePolicy $docs
+
+    # Store, Preview and unpackaged versions
+    foreach ($dir in 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState',
+        'Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState', 'Microsoft\Windows Terminal') {
+        $file = "$env:LOCALAPPDATA\$dir\settings.json"
+        if (Test-Path $file) { Set-TerminalFont $file 'JetBrainsMono Nerd Font' }
+    }
+}
+#endregion
+
+#region Uninstall for all users
+function Undo-Machine {
+    foreach ($package in $packages | Where-Object { $script:state.packages -contains $_.name }) {
+        Write-Step "Removing $($package.name)"
+        try {
+            $entry = if ($package.display) { Get-Uninstall $package.display }
+            switch ($package.type) {
+                'msi' { if ($entry) { Invoke-Installer msiexec.exe "/x $($entry.PSChildName) /qn /norestart" } }
+                'inno' { if ($entry) { Invoke-Installer $entry.UninstallString.Trim('"') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } }
+                'wezterm' { Remove-Item "$env:ProgramFiles\WezTerm", $shortcut -Recurse -Force }
+                'font' {
+                    foreach ($font in Get-ChildItem "$env:windir\Fonts" -Filter 'JetBrainsMonoNerdFont-*.ttf') {
+                        Remove-ItemProperty "HKLM:\$fontsKey" "$($font.BaseName) (TrueType)" -ErrorAction SilentlyContinue
+                        Remove-Item $font.FullName -Force
+                    }
+                }
+            }
+        } catch {
+            Write-Warning "$($package.name): $_"
+            $script:failed += $package.name
+        }
+    }
+    if (-not $script:failed) { Remove-Item $machineDir -Recurse -Force }
+}
+#endregion
+
+if (-not $Scope) {
+    if ($Uninstall) { Stop-Install 'Use -Uninstall together with -Scope CurrentUser or -Scope AllUsers.' }
+    $Scope = Read-Scope
+} elseif ($DryRun) {
+    Show-Choice $Scope 'chosen with -Scope'
+}
+if ($DryRun) {
+    Write-Step "Dry run for $Scope, nothing was changed"
+    exit 0
+}
+if ($Scope -eq 'AllUsers' -and $NoPackages) {
+    Stop-Install 'All users installs programs and the font only, so -NoPackages leaves nothing to do.'
+}
+if ($Scope -eq 'AllUsers' -and -not $isAdmin) {
+    Stop-Install 'All users needs administrator rights. Start PowerShell with "Run as administrator", or use -Scope CurrentUser. Nothing was changed.'
+}
+if ($Scope -eq 'CurrentUser' -and $isAdmin) {
+    Write-Warning "Running as administrator, installing only for $env:USERNAME. If that is not your own account, cancel and use a normal PowerShell window."
+}
+
+$statePath = if ($Scope -eq 'AllUsers') { "$machineDir\install.json" } else { $userState }
+$state = Read-State $statePath
+
+if ($Uninstall) {
+    if (-not (Test-Path $statePath)) { Stop-Install "Nothing to uninstall: $statePath does not exist." }
+    if ($Scope -eq 'AllUsers') {
+        Undo-Machine
+    } else {
+        Undo-Files
+        Remove-GitInclude "$HOME\.config\git\config"
+        # Reverse order: Git last, because Scoop uses it
+        $installed = @($packages | Where-Object { $state.packages -contains $_.name })
+        [array]::Reverse($installed)
+        foreach ($package in $installed) { Invoke-Scoop uninstall (Split-Path -Leaf $package.scoop) }
+        Remove-Item $userState
+        Write-Host "Scoop itself stays in $scoop ('scoop uninstall scoop' removes it), and so does the font name in Windows Terminal."
+    }
+} else {
+    if ($Scope -eq 'AllUsers') {
+        Install-ForMachine
+        Save-State $statePath
+        Write-Host 'Programs and font are installed for all users, without any settings.'
+        Write-Host 'For your own settings, open a normal PowerShell window and run this script with -Scope CurrentUser.'
+    } else {
+        if (-not $NoPackages) {
+            Install-ForUser
+            # Saved now, so that an error below does not lose track of the programs
+            Save-State $statePath
+        }
+        Set-UserConfig
+        Save-State $statePath
+        Write-Host 'Open a new window to use the new programs and settings.'
+        Write-Host 'Note: WezTerm opens "Ubuntu" or the newest "Ubuntu-XX.YY". For another WSL distribution, set default_domain in wezterm.lua.'
+    }
+}
+
+if ($failed) {
+    Write-Warning "Finished, but these failed: $($failed -join ', ')"
+    exit 1
+}
+exit 0

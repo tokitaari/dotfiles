@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions workflow: lint, secret scan and profile tests on Ubuntu, Debian, Rocky Linux and macOS
 - `--lint` and `--profiles` options for `tests/test.sh`
 - `windows/install.ps1` sets the Nerd Font in Windows Terminal and backs up its settings first
+- `windows/install.ps1` installs for the current user without administrator rights, or the programs and the font for all users, without any settings
+- `windows/install.ps1` shows what each choice installs, and has `-Scope`, `-NoPackages`, `-DryRun` and `-Uninstall`
+- Azure CLI and Git on Windows, including the Git settings and aliases
+- Windows tests on Windows Server 2022 and 2025, and PSScriptAnalyzer
+
+### Changed
+
+- `windows/install.ps1` uses Scoop or pinned installers instead of winget, which Windows Server 2022 and older do not have
+- Git settings without personal data moved to `~/.config/git/common`, which the Git configuration includes
 
 ### Fixed
 

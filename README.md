@@ -20,15 +20,40 @@ git clone https://github.com/tokitaari/dotfiles.git ~/dotfiles && cd ~/dotfiles
 ./install.sh                  # profile is auto-detected
 ```
 
-On WSL2, also run this on the Windows side (PowerShell). The bypass applies to this one run only:
+### Windows
+
+Run this in PowerShell, for the Windows side of WSL2 or for a Windows machine without WSL. The bypass applies to this one run only:
 
 ```powershell
-cd \\wsl.localhost\<distribution>\home\<user>\dotfiles
+cd \\wsl.localhost\<distribution>\home\<user>\dotfiles   # or a clone on Windows
+powershell -ExecutionPolicy Bypass -File .\windows\install.ps1 -DryRun
 powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 ```
 
-WezTerm then opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
+The script shows what each choice installs and asks for one. `-Scope` skips the question:
+
+| | `-Scope CurrentUser` (suggested) | `-Scope AllUsers` |
+|---|---|---|
+| Rights | standard user | administrator |
+| Programs | the latest ones, through [Scoop](https://scoop.sh) in `~\scoop` | pinned installers from `packages/windows.json`, checked by SHA-256 |
+| Settings | your own files, with backups as `<file>.bak-<timestamp>` | none, for anyone |
+
+- Both install Git, PowerShell 7, Starship, Azure CLI, WezTerm and the JetBrainsMono Nerd Font. Programs that are already there are skipped.
+- `-NoPackages` sets up your settings only. `-Uninstall -Scope <scope>` removes what the script installed and restores the files it replaced.
+- After `-Scope AllUsers`, run `-Scope CurrentUser` in a normal window for your own settings. It skips the programs that are already there. Other users can do the same, or keep the defaults of the programs.
+- Set your Git name and email with `git config --global user.name` and `user.email`. Line endings keep the default of Git for Windows.
+- All users get PowerShell 7.6 LTS, because newer versions have no installer for the whole machine.
+- x64 only for all users. Windows 10 1809 or Windows Server 2019 is the minimum for the font without administrator rights.
+
+On a terminal server, WSL is usually missing, so there is no Bash, Zsh or tmux. Two company policies can get in the way, and the script does not work around them:
+
+- A Group Policy for the execution policy overrides the bypass above.
+- AppLocker or App Control can block scripts, or programs in your user folder. Use `-NoPackages`, or ask the administrator to install for all users.
+
+With WSL, WezTerm opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
 The script also sets the Nerd Font in Windows Terminal, unless one is set already, and keeps a backup as `settings.json.bak-<timestamp>`.
+
+### Profiles on Linux and macOS
 
 | Profile | Packages | Configuration |
 |---|---|---|
@@ -58,6 +83,7 @@ prek install        # enable Git hooks
 
 Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
 (see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
-`server` profile on Debian and Rocky Linux only, and the Windows script is not covered.
+`server` profile on Debian and Rocky Linux only. `tests/test-windows.ps1` installs, checks and uninstalls both
+Windows scopes on Windows Server 2022 and 2025, in CI only, because it changes the whole machine.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

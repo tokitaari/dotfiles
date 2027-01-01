@@ -1,0 +1,22 @@
+# Settings without personal data. Windows uses this file too.
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true
+[push]
+	autoSetupRemote = true
+[fetch]
+	prune = true
+[rebase]
+	autoStash = true
+[merge]
+	conflictStyle = diff3
+[diff]
+	algorithm = histogram
+	colorMoved = default
+[rerere]
+	enabled = true
+[alias]
+	lg = log --graph --decorate --oneline --all
+	unstage = restore --staged
+	last = log -1 --stat
