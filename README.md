@@ -21,6 +21,7 @@ git clone https://github.com/tokitaari/dotfiles.git ~/dotfiles && cd ~/dotfiles
 ```
 
 On WSL2, also run this on the Windows side (PowerShell): `.\windows\install.ps1`
+WezTerm then opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
 
 | Profile | Packages | Configuration |
 |---|---|---|

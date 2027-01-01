@@ -21,4 +21,4 @@ Copy-WithBackup "$repo\home\dot_config\starship.toml" "$HOME\.config\starship.to
 $docs = [Environment]::GetFolderPath('MyDocuments')
 Copy-WithBackup "$repo\home\dot_config\powershell\profile.ps1" "$docs\PowerShell\profile.ps1"
 
-Write-Host 'Note: if your WSL distribution is not named "Ubuntu", adjust default_domain in wezterm.lua.'
+Write-Host 'Note: WezTerm opens "Ubuntu" or the newest "Ubuntu-XX.YY". For another WSL distribution, set default_domain in wezterm.lua.'

@@ -10,7 +10,20 @@ config.scrollback_lines = 20000
 config.enable_kitty_graphics = true
 
 if wezterm.target_triple:find("windows") then
-	config.default_domain = "WSL:Ubuntu"
+	-- Open "Ubuntu" if it exists, otherwise the newest "Ubuntu-XX.YY"
+	local best
+	for _, domain in ipairs(wezterm.default_wsl_domains()) do
+		local name = domain.name
+		if name == "WSL:Ubuntu" then
+			best = name
+			break
+		elseif name:find("^WSL:Ubuntu%-%d") and (not best or name > best) then
+			best = name
+		end
+	end
+	if best then
+		config.default_domain = best
+	end
 end
 
 return config
