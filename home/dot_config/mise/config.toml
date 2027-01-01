@@ -1,0 +1,7 @@
+# Global default versions. Projects override them with their own mise.toml.
+[tools]
+node = "lts"
+dotnet = "lts"
+python = "latest"
+java = "temurin-21"
+terraform = "latest"

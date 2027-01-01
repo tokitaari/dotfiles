@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- chezmoi-based layout with `workstation`, `server` and `container` profiles
+- Shared Bash and Zsh environment, aliases and functions
+- PowerShell profile with matching aliases
+- Configuration for Git, Starship, tmux, WezTerm, mise and atuin
+- `install.sh` with profile detection, dry run and backup of existing files
+- `windows/install.ps1` for the Windows side of WSL2
+- Package lists for Homebrew, dnf and apt
+- Lint and profile tests, plus pre-commit hooks (gitleaks, shellcheck, shfmt)

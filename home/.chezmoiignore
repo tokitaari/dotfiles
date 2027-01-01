@@ -1,0 +1,6 @@
+{{ if ne .profile "workstation" }}
+.config/wezterm
+.config/mise
+.config/atuin
+.config/powershell
+{{ end }}

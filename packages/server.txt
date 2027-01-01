@@ -1,0 +1,12 @@
+# One package per line. Unavailable packages are skipped.
+# On RHEL, some of these come from EPEL.
+git
+tmux
+zsh
+jq
+ripgrep
+fd-find
+fzf
+bat
+neovim
+bash-completion

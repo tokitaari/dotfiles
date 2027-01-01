@@ -1,0 +1,18 @@
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks
+        entry: gitleaks git --pre-commit --staged --redact
+        language: system
+        pass_filenames: false
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck -x -e SC1090,SC1091
+        language: system
+        files: (\.sh|dot_bashrc|dot_bash_profile)$
+      - id: shfmt
+        name: shfmt
+        entry: shfmt -i 2 -ci -d
+        language: system
+        files: ^(install\.sh|tests/.*\.sh)$

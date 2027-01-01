@@ -1,0 +1,32 @@
+. "$HOME/.config/shell/env.sh"
+
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt SHARE_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE AUTO_CD INTERACTIVE_COMMENTS
+bindkey -e
+
+[[ -n "$HOMEBREW_PREFIX" ]] && fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" $fpath)
+autoload -Uz compinit && compinit -i
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
+
+. "$HOME/.config/shell/aliases.sh"
+. "$HOME/.config/shell/functions.sh"
+
+has fzf && fzf --zsh >/dev/null 2>&1 && eval "$(fzf --zsh)"
+has zoxide && eval "$(zoxide init zsh)"
+has direnv && eval "$(direnv hook zsh)"
+has mise && eval "$(mise activate zsh)"
+has atuin && eval "$(atuin init zsh --disable-up-arrow)"
+has starship && eval "$(starship init zsh)"
+
+for _f in zsh-autosuggestions zsh-syntax-highlighting; do
+  for _d in "${HOMEBREW_PREFIX:-/nonexistent}/share" /usr/share /usr/share/zsh/plugins; do
+    if [[ -r "$_d/$_f/$_f.zsh" ]]; then source "$_d/$_f/$_f.zsh"; break; fi
+  done
+done
+unset _f _d
+
+[[ -f "$HOME/.config/shell/local.sh" ]] && . "$HOME/.config/shell/local.sh"
+true

@@ -1,0 +1,45 @@
+# dotfiles
+
+Cross-platform dotfiles for macOS, WSL2, Ubuntu/Debian, RHEL-based distributions and dev containers, supporting both Bash and Zsh.
+
+Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script detects one of three profiles:
+
+- **workstation**: full toolset via Homebrew, terminal and font setup
+- **server**: lean shell, Git, tmux and prompt configuration, usable without root (`--no-packages`)
+- **container**: minimal shell and Git setup
+
+Existing dotfiles are backed up before they are replaced.
+
+**Roadmap:** Neovim (LazyVim) with language support and DiffBandit, cloud tooling, secrets management, quality checks and opt-in AI assistance.
+
+## Installation
+
+```sh
+git clone <repo> ~/dotfiles && cd ~/dotfiles
+./install.sh --dry-run        # preview first
+./install.sh                  # profile is auto-detected
+```
+
+On WSL2, also run this on the Windows side (PowerShell): `.\windows\install.ps1`
+
+| Profile | Packages | Configuration |
+|---|---|---|
+| `workstation` | Homebrew (`packages/Brewfile`) | everything |
+| `server` | dnf/apt (`packages/server.txt`) | shell, Git, tmux, prompt |
+| `container` | dnf/apt (`packages/container.txt`) | shell, Git |
+
+Without root: `./install.sh --profile server --no-packages`. chezmoi is installed into `~/.local/bin`.
+
+Existing files are copied to `~/.dotfiles-backup/<timestamp>/`.
+Personal settings that should not be versioned belong in `~/.config/shell/local.sh`.
+
+## Maintenance
+
+```sh
+chezmoi diff        # show differences
+chezmoi apply       # apply them
+prek install        # enable Git hooks
+./tests/test.sh
+```
+
+See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

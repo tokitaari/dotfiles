@@ -1,0 +1,20 @@
+add_newline = true
+
+[directory]
+truncation_length = 4
+
+[username]
+show_always = false
+
+[hostname]
+ssh_only = true
+
+[cmd_duration]
+min_time = 2000
+
+[kubernetes]
+disabled = false
+detect_files = ["Chart.yaml", "kustomization.yaml"]
+
+[azure]
+disabled = true

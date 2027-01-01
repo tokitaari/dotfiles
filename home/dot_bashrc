@@ -1,0 +1,37 @@
+# shellcheck shell=bash
+# Keep system-wide defaults (RHEL and others)
+[ -f /etc/bashrc ] && . /etc/bashrc
+
+. "$HOME/.config/shell/env.sh"
+
+# Interactive shells only from here on
+case $- in *i*) ;; *) return ;; esac
+
+HISTSIZE=50000
+HISTFILESIZE=100000
+HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend checkwinsize
+# globstar requires Bash 4 (the macOS system Bash is 3.2)
+shopt -s globstar 2>/dev/null
+
+. "$HOME/.config/shell/aliases.sh"
+. "$HOME/.config/shell/functions.sh"
+
+if ! shopt -oq posix; then
+  for _f in "${HOMEBREW_PREFIX:-/nonexistent}/etc/profile.d/bash_completion.sh" \
+    /usr/share/bash-completion/bash_completion; do
+    if [ -r "$_f" ]; then . "$_f"; break; fi
+  done
+  unset _f
+fi
+
+has fzf && fzf --bash >/dev/null 2>&1 && eval "$(fzf --bash)"
+has zoxide && eval "$(zoxide init bash)"
+has direnv && eval "$(direnv hook bash)"
+has mise && eval "$(mise activate bash)"
+has starship && eval "$(starship init bash)"
+# atuin also needs bash-preexec under Bash, so it is enabled in Zsh only
+
+# Machine-specific settings, not tracked in the repo
+[ -f "$HOME/.config/shell/local.sh" ] && . "$HOME/.config/shell/local.sh"
+true

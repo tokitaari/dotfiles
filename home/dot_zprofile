@@ -1,0 +1,2 @@
+# macOS: path_helper runs before this file, so set PATH here
+. "$HOME/.config/shell/env.sh"
