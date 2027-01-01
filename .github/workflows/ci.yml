@@ -94,4 +94,5 @@ jobs:
       - name: Lint
         run: Invoke-ScriptAnalyzer . -Recurse -Settings tests\PSScriptAnalyzerSettings.psd1 -EnableExit
       - name: Install, check and uninstall for one user and for all users
+        if: ${{ !cancelled() }} # Also after a lint error
         run: .\tests\test-windows.ps1

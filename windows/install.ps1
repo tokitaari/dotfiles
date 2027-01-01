@@ -25,12 +25,16 @@ $packages = Get-Content -Raw "$repo\packages\windows.json" | ConvertFrom-Json
 # Programs and font for everyone, no settings. Only the list for -Uninstall is kept here.
 $machineDir = "$env:ProgramFiles\dotfiles"
 $userState = "$env:LOCALAPPDATA\dotfiles\install.json"
-$scoop = if ($env:SCOOP) { $env:SCOOP } else { "$HOME\scoop" }
+# Not $HOME: on terminal servers it can be a network drive, but these programs use the profile folder
+$userHome = $env:USERPROFILE
+$scoop = if ($env:SCOOP) { $env:SCOOP } else { "$userHome\scoop" }
 $fontsKey = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
 $gitInclude = "[include]`n`tpath = common`n"
 $shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WezTerm.lnk"
 $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+# Git looks here in this order
+$gitHome = @($env:HOME, "$env:HOMEDRIVE$env:HOMEPATH", $userHome) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 $failed = @()
 
 function Write-Step([string]$Text) { Write-Host "==> $Text" }
@@ -141,18 +145,28 @@ function Get-Uninstall([string]$Display) {
         Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -match $Display } | Select-Object -First 1
 }
 
-# Make new fonts usable in this session without signing out
-function Publish-Font([string]$Directory) {
+# Make new fonts usable in this session without signing out, or release them before removal
+function Update-Font([string]$Directory, [switch]$Release) {
     try {
-        Add-Type -Namespace Dotfiles -Name Native -MemberDefinition @'
+        if (-not ('Dotfiles.Native' -as [type])) {
+            Add-Type -Namespace Dotfiles -Name Native -MemberDefinition @'
 [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceW(string path);
+[DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern bool RemoveFontResourceW(string path);
 [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 '@
-        Get-ChildItem $Directory -Filter 'JetBrainsMonoNerdFont-*.ttf' | ForEach-Object { [void][Dotfiles.Native]::AddFontResourceW($_.FullName) }
+        }
+        foreach ($file in Get-ChildItem $Directory -Filter 'JetBrainsMonoNerdFont-*.ttf') {
+            if ($Release) {
+                # Loaded once per installation in this session
+                for ($i = 0; $i -lt 10 -and [Dotfiles.Native]::RemoveFontResourceW($file.FullName); $i++) { continue }
+            } else {
+                [void][Dotfiles.Native]::AddFontResourceW($file.FullName)
+            }
+        }
         $result = [IntPtr]::Zero
         [void][Dotfiles.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1d, [IntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$result)
     } catch {
-        Write-Warning 'The font is installed, but needs a new sign-in before programs see it.'
+        Write-Warning 'Programs notice the font change only after a new sign-in.'
     }
 }
 
@@ -165,7 +179,7 @@ function Install-Scoop {
     if (Test-Path "$scoop\apps\scoop\current\bin\scoop.ps1") { return }
     Write-Step "Installing Scoop into $scoop (official installer)"
     $file = "$env:TEMP\install-scoop.ps1"
-    Invoke-WebRequest -UseBasicParsing https://get.scoop.sh -OutFile $file
+    Invoke-WebRequest -UseBasicParsing -Uri https://get.scoop.sh -OutFile $file
     $options = @()
     if ($isAdmin) { $options = @('-RunAsAdmin') }
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $file @options | Out-Host
@@ -195,7 +209,7 @@ function Install-ForUser {
             Invoke-Scoop install $package.scoop
             if (-not (Test-Path "$scoop\apps\$app\current")) { throw 'Scoop reported an error' }
             $script:state.packages += $package.name
-            if ($package.type -eq 'font') { Publish-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" }
+            if ($package.type -eq 'font') { Update-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" }
         } catch {
             Write-Warning "$($package.name): $_"
             $script:failed += $package.name
@@ -214,7 +228,7 @@ function Install-ForUser {
 function Get-Download($Package, [string]$Directory) {
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
     $file = Join-Path $Directory (Split-Path -Leaf $Package.url)
-    Invoke-WebRequest -UseBasicParsing $Package.url -OutFile $file
+    Invoke-WebRequest -UseBasicParsing -Uri $Package.url -OutFile $file
     if ((Get-FileHash $file).Hash -ne $Package.sha256) {
         Remove-Item $file
         throw 'the checksum of the download is wrong'
@@ -234,7 +248,7 @@ function Install-Font([string]$Archive, [string]$Directory) {
         Copy-Item $file.FullName "$env:windir\Fonts" -Force
         New-ItemProperty "HKLM:\$fontsKey" -Name "$($file.BaseName) (TrueType)" -Value $file.Name -Force | Out-Null
     }
-    Publish-Font "$env:windir\Fonts"
+    Update-Font "$env:windir\Fonts"
 }
 
 function Install-WezTerm([string]$Archive, [string]$Directory) {
@@ -352,11 +366,11 @@ function Test-ProfilePolicy([string]$Documents) {
 }
 
 function Set-UserConfig {
-    Copy-WithBackup "$dot\wezterm\wezterm.lua" "$HOME\.config\wezterm\wezterm.lua"
-    Copy-WithBackup "$dot\starship.toml" "$HOME\.config\starship.toml"
-    Copy-WithBackup "$dot\git\common" "$HOME\.config\git\common"
-    Copy-WithBackup "$dot\git\ignore" "$HOME\.config\git\ignore"
-    Add-GitInclude "$HOME\.config\git\config"
+    Copy-WithBackup "$dot\wezterm\wezterm.lua" "$userHome\.config\wezterm\wezterm.lua"
+    Copy-WithBackup "$dot\starship.toml" "$userHome\.config\starship.toml"
+    Copy-WithBackup "$dot\git\common" "$gitHome\.config\git\common"
+    Copy-WithBackup "$dot\git\ignore" "$gitHome\.config\git\ignore"
+    Add-GitInclude "$gitHome\.config\git\config"
 
     # PowerShell 7 profile path (handles redirected Documents folders)
     $docs = [Environment]::GetFolderPath('MyDocuments')
@@ -383,9 +397,11 @@ function Undo-Machine {
                 'inno' { if ($entry) { Invoke-Installer $entry.UninstallString.Trim('"') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } }
                 'wezterm' { Remove-Item "$env:ProgramFiles\WezTerm", $shortcut -Recurse -Force }
                 'font' {
+                    Update-Font "$env:windir\Fonts" -Release
                     foreach ($font in Get-ChildItem "$env:windir\Fonts" -Filter 'JetBrainsMonoNerdFont-*.ttf') {
                         Remove-ItemProperty "HKLM:\$fontsKey" "$($font.BaseName) (TrueType)" -ErrorAction SilentlyContinue
-                        Remove-Item $font.FullName -Force
+                        # Another session can still use the file. Without its registry value it is unused after a restart.
+                        Remove-Item $font.FullName -Force -ErrorAction SilentlyContinue
                     }
                 }
             }
@@ -427,11 +443,14 @@ if ($Uninstall) {
         Undo-Machine
     } else {
         Undo-Files
-        Remove-GitInclude "$HOME\.config\git\config"
+        Remove-GitInclude "$gitHome\.config\git\config"
         # Reverse order: Git last, because Scoop uses it
         $installed = @($packages | Where-Object { $state.packages -contains $_.name })
         [array]::Reverse($installed)
-        foreach ($package in $installed) { Invoke-Scoop uninstall (Split-Path -Leaf $package.scoop) }
+        foreach ($package in $installed) {
+            if ($package.type -eq 'font') { Update-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" -Release }
+            Invoke-Scoop uninstall (Split-Path -Leaf $package.scoop)
+        }
         Remove-Item $userState
         Write-Host "Scoop itself stays in $scoop ('scoop uninstall scoop' removes it), and so does the font name in Windows Terminal."
     }
