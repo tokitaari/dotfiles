@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lint and profile tests, plus pre-commit hooks (gitleaks, shellcheck, shfmt)
 - GitHub Actions workflow: lint, secret scan and profile tests on Ubuntu, Debian, Rocky Linux and macOS
 - `--lint` and `--profiles` options for `tests/test.sh`
+- `windows/install.ps1` sets the Nerd Font in Windows Terminal and backs up its settings first
 
 ### Fixed
 

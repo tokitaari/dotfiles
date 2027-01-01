@@ -28,6 +28,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\install.ps1
 ```
 
 WezTerm then opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
+The script also sets the Nerd Font in Windows Terminal, unless one is set already, and keeps a backup as `settings.json.bak-<timestamp>`.
 
 | Profile | Packages | Configuration |
 |---|---|---|
