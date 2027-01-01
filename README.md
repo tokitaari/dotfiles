@@ -10,7 +10,7 @@ Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single insta
 
 Existing dotfiles are backed up before they are replaced.
 
-**Roadmap:** Neovim (LazyVim) with language support and DiffBandit, cloud tooling, secrets management, quality checks and opt-in AI assistance.
+**Roadmap:** Neovim (LazyVim) with language support and DiffBandit, cloud tooling, secrets management and opt-in AI assistance.
 
 ## Installation
 
@@ -47,7 +47,10 @@ Personal settings that should not be versioned belong in `~/.config/shell/local.
 chezmoi diff        # show differences
 chezmoi apply       # apply them
 prek install        # enable Git hooks
-./tests/test.sh
+./tests/test.sh     # lint and profile tests (--lint or --profiles for one part)
 ```
+
+Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
+(see [ci.yml](.github/workflows/ci.yml)). Package installation and the Windows script are not covered.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

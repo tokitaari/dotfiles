@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# actions/checkout 6.0.3 or newer is required for SHA-256 repositories.
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+      # Built from source, so the Go checksum database verifies the download
+      - name: Install shfmt and gitleaks
+        run: |
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.15.0
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+      - name: Lint
+        run: ./tests/test.sh --lint
+      - name: Scan for secrets
+        run: gitleaks git --redact .
+
+  profiles:
+    name: profiles (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            runner: ubuntu-24.04
+            setup: sudo apt-get update -q && sudo apt-get install -y -q zsh
+          - name: macOS 15
+            runner: macos-15
+          - name: Debian 13
+            runner: ubuntu-24.04
+            container: debian:13
+            setup: apt-get update -q && apt-get install -y -q ca-certificates curl git zsh
+          # Rocky ships curl-minimal, which conflicts with the curl package
+          - name: Rocky Linux 9
+            runner: ubuntu-24.04
+            container: quay.io/rockylinux/rockylinux:9
+            setup: dnf install -y -q git zsh
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 15
+    steps:
+      # Before checkout, which needs Git inside the container
+      - name: Install prerequisites
+        if: matrix.setup
+        run: ${{ matrix.setup }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply each profile
+        run: |
+          bash --version | head -n 1
+          zsh --version
+          ./tests/test.sh --profiles

@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# Lint, then apply each profile to a throwaway HOME
+# Lint, then apply each profile to a throwaway HOME.
+# Usage: tests/test.sh [--lint | --profiles]   (default: both)
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo"
 
-shellcheck -x -e SC1090,SC1091 install.sh tests/test.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
-shfmt -i 2 -ci -d install.sh tests/test.sh
+case "${1:-}" in
+  '' | --lint | --profiles) ;;
+  *)
+    echo "Usage: tests/test.sh [--lint | --profiles]" >&2
+    exit 2
+    ;;
+esac
+
+if [ "${1:-}" != --profiles ]; then
+  shellcheck -x -e SC1090,SC1091 install.sh tests/test.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
+  shfmt -i 2 -ci -d install.sh tests/test.sh
+  echo "ok: lint"
+fi
+[ "${1:-}" != --lint ] || exit 0
 
 for profile in workstation server container; do
   tmp="$(mktemp -d)"
