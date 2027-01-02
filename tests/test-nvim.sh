@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Install the Neovim plugins into a throwaway HOME, then open one file per language.
+# Needs Neovim 0.11.2 or newer and network access.
+set -euo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+
+"$repo/install.sh" --profile workstation --no-packages </dev/null >/dev/null
+nvim --headless "+Lazy! restore" +qa >"$tmp/restore.log" 2>&1 || {
+  cat "$tmp/restore.log"
+  exit 1
+}
+# The plugins must match the lock file
+cmp "$repo/home/dot_config/nvim/lazy-lock.json" "$HOME/.config/nvim/lazy-lock.json"
+
+mkdir "$tmp/files"
+cd "$tmp/files"
+nvim --headless "+luafile $repo/tests/nvim.lua"

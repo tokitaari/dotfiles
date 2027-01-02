@@ -14,8 +14,8 @@ case "${1:-}" in
 esac
 
 if [ "${1:-}" != --profiles ]; then
-  shellcheck -x -e SC1090,SC1091 install.sh tests/test.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
-  shfmt -i 2 -ci -d install.sh tests/test.sh
+  shellcheck -x -e SC1090,SC1091 install.sh tests/*.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
+  shfmt -i 2 -ci -d install.sh tests/*.sh
   echo "ok: lint"
 fi
 [ "${1:-}" != --lint ] || exit 0
@@ -58,6 +58,8 @@ for profile in workstation server container; do
   tmp="$(mktemp -d)"
   mkdir -p "$tmp/.config/shell"
   echo '# old' >"$tmp/.config/shell/aliases.sh"
+  mkdir -p "$tmp/.config/nvim/lua/plugins"
+  echo '-- old' >"$tmp/.config/nvim/lua/plugins/old.lua"
   HOME="$tmp" ./install.sh --profile "$profile" --no-packages </dev/null >/dev/null
   grep -qx '# old' "$tmp"/.dotfiles-backup/*/.config/shell/aliases.sh
   # Without --source, as documented in the README
@@ -69,8 +71,15 @@ for profile in workstation server container; do
   HOME="$tmp" git config --file "$tmp/.config/git/config" --list >/dev/null
   if [ "$profile" = workstation ]; then
     test -f "$tmp/.config/wezterm/wezterm.lua"
+    test -f "$tmp/.config/nvim/lazy-lock.json"
+    test ! -e "$tmp/.config/nvim/lua/plugins/old.lua"
+    test -f "$(echo "$tmp"/.dotfiles-backup/*/.config/nvim/lua/plugins/old.lua)"
+    HOME="$tmp" git config --file "$tmp/.config/git/config" mergetool.diffbandit.cmd >/dev/null
   else
     test ! -e "$tmp/.config/wezterm"
+    # A Neovim setup that is not ours stays
+    test -f "$tmp/.config/nvim/lua/plugins/old.lua"
+    test ! -e "$tmp/.config/nvim/init.lua"
   fi
   if [ "$profile" = container ]; then
     test ! -e "$tmp/.config/tmux"

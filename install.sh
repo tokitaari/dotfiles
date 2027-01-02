@@ -111,7 +111,7 @@ describe_profile() {
         out="${out}WezTerm itself, "
       fi
       installs="${installs}Starship, Azure CLI"
-      sets="$sets, tmux, prompt, WezTerm, mise, atuin, PowerShell"
+      sets="$sets, tmux, prompt, Neovim (LazyVim), WezTerm, mise, atuin, PowerShell"
       ;;
     server | container)
       if [ "$ROOT" -eq 1 ]; then
@@ -119,7 +119,7 @@ describe_profile() {
       else
         out="system packages (--no-root), "
       fi
-      out="${out}Homebrew, mise, atuin, WezTerm and PowerShell settings, "
+      out="${out}Homebrew, mise, atuin, Neovim, WezTerm and PowerShell settings, "
       if [ "$1" = server ]; then
         installs="${installs}Starship, "
         sets="$sets, tmux, prompt"
@@ -238,6 +238,19 @@ install_homebrew() {
   "$brew" bundle --file="$REPO_DIR/packages/Brewfile" || warn "Some packages failed to install"
 }
 
+# Neovim compiles its syntax parsers. On macOS, Homebrew brings the compiler.
+install_compiler() {
+  if has cc; then return 0; fi
+  if [ "$ROOT" -eq 1 ]; then
+    if has apt-get; then
+      run_root apt-get install -y -q build-essential </dev/null || true
+    elif has dnf; then
+      run_root dnf install -y -q gcc </dev/null || true
+    fi
+  fi
+  has cc || warn "No C compiler, so Neovim cannot build its syntax parsers"
+}
+
 # Linux with its own GUI only. macOS: cask, Windows/WSL: windows/install.ps1
 install_linux_font() {
   local dir="$HOME/.local/share/fonts/JetBrainsMonoNerd" tmp
@@ -323,6 +336,16 @@ backup() {
       cp -pL "$HOME/$f" "$dest/$f"
     fi
   done
+  # Another Neovim setup is moved away, because its plugin files would be loaded too
+  f="$HOME/.config/nvim"
+  if [ "$PROFILE" = workstation ] && [ -e "$f" ]; then
+    mkdir -p "$dest/.config"
+    if grep -q 'Managed by chezmoi (dotfiles)' "$f/init.lua" 2>/dev/null; then
+      cp -RpL "$f" "$dest/.config/nvim"
+    else
+      mv "$f" "$dest/.config/nvim"
+    fi
+  fi
   if [ -d "$dest" ]; then log "Backup: $dest"; fi
 }
 
@@ -342,6 +365,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
   case "$PROFILE" in
     workstation)
       install_homebrew
+      install_compiler
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then install_linux_font; fi
       ;;
     *) install_native "$PROFILE" ;;
@@ -372,6 +396,6 @@ fi
 
 log "Done. Start a new shell: exec \$SHELL -l"
 if [ "$PROFILE" = workstation ]; then
-  log "Install runtimes: mise install"
+  log "Install runtimes: mise install. Then start nvim, which installs its plugins and language servers."
   if is_wsl; then log "On Windows, also run windows/install.ps1"; fi
 fi

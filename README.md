@@ -4,7 +4,7 @@ Cross-platform dotfiles for macOS, WSL2, Ubuntu/Debian, RHEL-based distributions
 
 Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script suggests a profile, and you choose:
 
-- **workstation**: full toolset via Homebrew, terminal and font setup
+- **workstation**: full toolset via Homebrew, Neovim with language support, terminal and font setup
 - **server**: lean shell, Git, tmux and prompt configuration, usable without root
 - **container**: minimal shell and Git setup, always used inside containers
 
@@ -12,7 +12,7 @@ Every profile includes the Azure CLI.
 
 Existing dotfiles are backed up before they are replaced.
 
-**Roadmap:** Neovim (LazyVim) with language support and DiffBandit, cloud tooling, secrets management and opt-in AI assistance.
+**Roadmap:** cloud tooling, secrets management and opt-in AI assistance.
 
 ## Installation
 
@@ -86,6 +86,28 @@ Existing files are copied to `~/.dotfiles-backup/<timestamp>/`.
 chezmoi remembers the path of this clone. If you move it, run `./install.sh --no-packages` again.
 Personal settings that should not be versioned belong in `~/.config/shell/local.sh`.
 
+## Neovim
+
+Workstations get [LazyVim](https://www.lazyvim.org/). Other profiles keep plain Neovim. An existing `~/.config/nvim` is moved to the backup folder.
+
+1. Run `mise install`, and open a new shell. The language servers need Node.js, .NET, Java and, for PowerShell scripts, `pwsh`.
+2. Start `nvim`. It installs the plugins, then the language servers in the background. `:Mason` shows the progress.
+
+| Languages | Source |
+|---|---|
+| TypeScript/React, Python, Java, Lua, Ansible, YAML, JSON, Terraform, Docker, Markdown | LazyVim |
+| C#, Bash, PowerShell, Bicep | `lua/plugins/languages.lua` |
+
+For Azure, Bicep files have completion, and ARM templates are checked against the schema named in their `$schema`.
+There is no editor completion for `az` options. Use Tab in the shell.
+
+[DiffBandit](https://github.com/CoreyKaylor/diffbandit.nvim) shows all changes with `<leader>gv` (Space, g, v).
+It is also the tool behind `git mergetool` and `git difftool`. In a conflict, `>>`, `<<` and `gb` take your side, the other side or both,
+and `:w` resolves it.
+
+Plugin versions are pinned in `lazy-lock.json`, language servers are not. To update the plugins, run `:Lazy update` in Neovim, then
+`chezmoi re-add ~/.config/nvim/lazy-lock.json`, and commit the file.
+
 ## Maintenance
 
 ```sh
@@ -97,7 +119,8 @@ prek install        # enable Git hooks
 
 Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
 (see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
-`server` profile on Debian and Rocky Linux only. `tests/test-windows.ps1` installs, checks and uninstalls both
+`server` profile on Debian, Rocky Linux and macOS only. `tests/test-nvim.sh` installs the Neovim plugins and opens
+one file per language, on Ubuntu and macOS. `tests/test-windows.ps1` installs, checks and uninstalls both
 Windows scopes on Windows Server 2022 and 2025, in CI only, because it changes the whole machine.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

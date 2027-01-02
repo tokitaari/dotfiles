@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh` shows what each profile installs, sets up and leaves out, and asks for one
 - `install.sh --no-root` skips only what needs root
 - Azure CLI in every profile, with Tab completion and without telemetry
+- Neovim on workstations: LazyVim with pinned plugins and language support, including Bicep, ARM templates and PowerShell
+- DiffBandit in Neovim, and as the tool for `git mergetool` and `git difftool` on workstations
+- `tests/test-nvim.sh`, which CI runs on Ubuntu and macOS
+- `install.sh` installs a C compiler on Linux workstations that have none
 
 ### Changed
 

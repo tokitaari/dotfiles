@@ -8,6 +8,22 @@
 {{- if .email }}
 	email = {{ .email | quote }}
 {{- end }}
+{{- if eq .profile "workstation" }}
+[merge]
+	tool = diffbandit
+[mergetool]
+	prompt = false
+	keepBackup = false
+[mergetool "diffbandit"]
+	cmd = "\"$HOME/.local/share/nvim/lazy/diffbandit.nvim/bin/diffbandit\" merge \"$BASE\" \"$LOCAL\" \"$REMOTE\" \"$MERGED\" --path \"$MERGED\""
+	trustExitCode = true
+[diff]
+	tool = diffbandit
+[difftool]
+	prompt = false
+[difftool "diffbandit"]
+	cmd = "\"$HOME/.local/share/nvim/lazy/diffbandit.nvim/bin/diffbandit\" diff \"$LOCAL\" \"$REMOTE\""
+{{- end }}
 [core]
 	autocrlf = input
 {{- if lookPath "delta" }}

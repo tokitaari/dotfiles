@@ -1,6 +1,7 @@
 {{ if ne .profile "workstation" }}
 .config/wezterm
 .config/mise
+.config/nvim
 .config/atuin
 .config/powershell
 {{ end }}

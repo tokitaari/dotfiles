@@ -5,3 +5,5 @@ dotnet = "lts"
 python = "latest"
 java = "temurin-21"
 terraform = "latest"
+# Neovim needs pwsh for PowerShell support. Homebrew installs it on macOS.
+powershell-core = { version = "latest", os = ["linux"] }
