@@ -69,3 +69,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh --dry-run` uses the saved Git name and email and no longer shows them as removed
 - README and `install.sh` say that the language servers of Neovim install when the first file is opened
 - The Java language server comes from Homebrew, because the download of Mason no longer exists
+- Neovim supports Lombok in Java projects. `install.sh` downloads the version pinned in `packages/lombok.sha256`

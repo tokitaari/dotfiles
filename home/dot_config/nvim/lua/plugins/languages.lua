@@ -44,9 +44,11 @@ return {
 	{
 		"mfussenegger/nvim-jdtls",
 		opts = function(_, opts)
-			-- LazyVim adds Lombok from Mason's package. Java does not start if that file is missing.
-			if vim.fn.filereadable(vim.fn.expand("$MASON/share/jdtls/lombok.jar")) == 0 then
-				opts.cmd = { vim.fn.exepath("jdtls") }
+			-- LazyVim expects Lombok in Mason's package, ours is from install.sh. Java does not start with a missing file.
+			opts.cmd = { vim.fn.exepath("jdtls") }
+			local lombok = vim.fs.normalize("~/.local/share/lombok/lombok.jar")
+			if vim.fn.filereadable(lombok) == 1 then
+				table.insert(opts.cmd, "--jvm-arg=-javaagent:" .. lombok)
 			end
 		end,
 	},

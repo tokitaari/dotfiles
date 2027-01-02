@@ -353,6 +353,26 @@ install_compiler() {
   has cc || warn "No C compiler, so Neovim cannot build its syntax parsers"
 }
 
+# Lombok for the Java language server of Neovim. Pinned in packages/lombok.sha256.
+install_lombok() {
+  local sum name version file="$HOME/.local/share/lombok/lombok.jar" check=(sha256sum) tmp
+  # Older versions of macOS have no sha256sum
+  if ! has sha256sum; then check=(shasum -a 256); fi
+  read -r sum name <"$REPO_DIR/packages/lombok.sha256"
+  if [ -f "$file" ] && echo "$sum  $file" | "${check[@]}" -c - >/dev/null 2>&1; then return 0; fi
+  log "Installing Lombok for Neovim"
+  tmp="$(mktemp -d)"
+  version="${name#lombok-}"
+  if curl -fsSL --retry 3 -o "$tmp/$name" "https://repo1.maven.org/maven2/org/projectlombok/lombok/${version%.jar}/$name" &&
+    echo "$sum  $tmp/$name" | "${check[@]}" -c - >/dev/null; then
+    mkdir -p "${file%/*}"
+    mv "$tmp/$name" "$file"
+  else
+    warn "Could not download Lombok, or its checksum is wrong"
+  fi
+  rm -rf "$tmp"
+}
+
 # An existing Docker, Docker Desktop included, stays as it is
 install_docker() {
   local brew pkg version
@@ -567,6 +587,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     workstation)
       install_homebrew
       install_compiler
+      install_lombok
       install_docker
       install_ai
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then

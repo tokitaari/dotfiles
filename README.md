@@ -117,7 +117,7 @@ Workstations get [LazyVim](https://www.lazyvim.org/). Other profiles keep plain 
 |---|---|
 | TypeScript/React, Python, Lua, Ansible, YAML, JSON, Terraform, Docker, Markdown | LazyVim |
 | C#, Bash, PowerShell, Bicep | `lua/plugins/languages.lua` |
-| Java | LazyVim, with the server from Homebrew and without support for Lombok |
+| Java | LazyVim, with the server from Homebrew and Lombok from `packages/lombok.sha256` |
 
 For Azure, Bicep files have completion, and ARM templates are checked against the schema named in their `$schema`.
 There is no editor completion for `az` options. Use Tab in the shell.
