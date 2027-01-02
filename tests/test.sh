@@ -99,12 +99,13 @@ ai --ai copilot,claude
 for text in '"model": "opus"' '"Read(x)"' '"Read(~/.ssh/\*\*)"' '"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"'; do
   grep -q "$text" "$tmp/.claude/settings.json"
 done
+# Rocky Linux has no cmp in its base image
 cp "$tmp/.claude/settings.json" "$tmp/before"
 ai
-cmp "$tmp/before" "$tmp/.claude/settings.json"
+test "$(cat "$tmp/before")" = "$(cat "$tmp/.claude/settings.json")"
 claude=false copilot=false
 ai --ai none
-cmp "$tmp/before" "$tmp/.claude/settings.json"
+test "$(cat "$tmp/before")" = "$(cat "$tmp/.claude/settings.json")"
 if HOME="$tmp" ./install.sh --profile server --ai claude --dry-run </dev/null >/dev/null 2>&1; then exit 1; fi
 rm -rf "$tmp"
 echo "ok: ai choice"

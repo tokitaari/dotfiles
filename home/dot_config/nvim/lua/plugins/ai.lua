@@ -3,19 +3,24 @@ local ai = require("config.ai")
 
 -- Copilot never gets these files, even when it is on
 local private_names = { "^%.env", "%.env$", "%.tfvars", "%.tfstate", "%.pem$", "%.key$", "^%.npmrc$", "^%.netrc$" }
-local private_paths = { "~/.ssh/", "~/.azure/", "~/.config/sops/", "~/.config/secrets/", "~/.config/shell/local.sh" }
+local private_paths = { ".ssh", ".azure", ".config/sops", ".config/secrets", ".config/shell/local.sh" }
 
 local function is_private(path)
-	-- A link can have a harmless name
+	local home = vim.fs.normalize("~")
+	-- Links: a file can have a harmless name, and Neovim resolves the home folder and these folders in some cases
 	for _, file in ipairs({ path, vim.uv.fs_realpath(path) }) do
 		for _, pattern in ipairs(private_names) do
 			if vim.fs.basename(file):find(pattern) then
 				return true
 			end
 		end
-		for _, prefix in ipairs(private_paths) do
-			if vim.startswith(file, vim.fs.normalize(prefix)) then
-				return true
+		for _, name in ipairs(private_paths) do
+			local private = home .. "/" .. name
+			local real = (vim.uv.fs_realpath(home) or home) .. "/" .. name
+			for _, prefix in ipairs({ private, real, vim.uv.fs_realpath(private) }) do
+				if file == prefix or vim.startswith(file, prefix .. "/") then
+					return true
+				end
 			end
 		end
 	end

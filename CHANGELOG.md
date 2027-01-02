@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/test-cloud.sh` and `tests/test-docker.sh`, which CI runs
 - Optional Claude Code and GitHub Copilot on workstations and for one Windows user, off by default: a question, `--ai` and `-Ai` offer none, one or both
 - Claude Code without telemetry, and with rules against reading keys, `.env` files and Terraform state
-- Copilot without telemetry; in Neovim it is off at every start, and never gets secret files
+- Copilot without telemetry; in Neovim it is off at every start, and never gets secret files, also behind linked folders
 
 ### Changed
 

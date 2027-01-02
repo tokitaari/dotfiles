@@ -5,7 +5,10 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export HOME="$tmp"
+# A linked home folder, as in the temporary folders of macOS
+mkdir "$tmp/real"
+ln -s real "$tmp/home"
+export HOME="$tmp/home"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
 # $1: value for --ai

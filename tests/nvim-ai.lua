@@ -24,6 +24,10 @@ local options = LazyVim.opts("copilot.lua")
 check(options.server_opts_overrides.settings.telemetry.telemetryLevel == "off", "Copilot telemetry is on")
 vim.fn.writefile({ "SECRET=1" }, ".env.local")
 vim.uv.fs_symlink(".env.local", "harmless.sh")
+-- .ssh exists, .azure is a link to another place, and .config/sops is missing
+vim.fn.mkdir(vim.env.HOME .. "/.ssh", "p")
+vim.fn.mkdir(vim.env.HOME .. "/elsewhere", "p")
+vim.uv.fs_symlink("elsewhere", vim.env.HOME .. "/.azure")
 for file, allowed in pairs({
 	["a.py"] = true,
 	["environment.py"] = true,
@@ -33,6 +37,8 @@ for file, allowed in pairs({
 	["prod.tfvars"] = false,
 	["terraform.tfstate.backup"] = false,
 	[vim.env.HOME .. "/.ssh/config"] = false,
+	[vim.env.HOME .. "/.azure/config"] = false,
+	[vim.env.HOME .. "/.sshnotes/a.py"] = true,
 	[vim.env.HOME .. "/.config/shell/local.sh"] = false,
 }) do
 	vim.cmd.edit(file)
