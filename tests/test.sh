@@ -62,13 +62,20 @@ if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containe
   else
     run=(script -qec "./install.sh --dry-run" /dev/null)
   fi
+  # Whatever waits for a key stops here. macOS has no timeout command.
+  if command -v timeout >/dev/null; then run=(timeout --foreground 120 "${run[@]}"); fi
   # Second line: the AI question, which only workstations get. Enter means none.
   for choice in '1\n:workstation' '1\n4:workstation' 2:server; do
+    echo "... profile choice: ${choice#*:}"
     # The sleep keeps the terminal open until the choice is read
     (
       printf '%b\n' "${choice%%:*}"
       sleep 5
-    ) | HOME="$tmp" "${run[@]}" >"$tmp/out"
+    ) | HOME="$tmp" "${run[@]}" >"$tmp/out" || {
+      echo "failed: profile choice, last output:"
+      tail -n 5 "$tmp/out"
+      exit 1
+    }
     grep -q "Profile: ${choice#*:}" "$tmp/out"
     case "$choice" in
       *4:*) grep -q 'AI assistance: claude,copilot' "$tmp/out" ;;
