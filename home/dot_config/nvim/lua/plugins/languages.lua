@@ -46,6 +46,11 @@ return {
 		opts = function(_, opts)
 			-- LazyVim expects Lombok in Mason's package, ours is from install.sh. Java does not start with a missing file.
 			opts.cmd = { vim.fn.exepath("jdtls") }
+			-- The server needs a newer Java than mise provides, and would take that one from JAVA_HOME
+			local java = vim.fs.joinpath(vim.fs.dirname(vim.fs.dirname(opts.cmd[1])), "opt/openjdk/bin/java")
+			if vim.fn.executable(java) == 1 then
+				vim.list_extend(opts.cmd, { "--java-executable", java })
+			end
 			local lombok = vim.fs.normalize("~/.local/share/lombok/lombok.jar")
 			if vim.fn.filereadable(lombok) == 1 then
 				table.insert(opts.cmd, "--jvm-arg=-javaagent:" .. lombok)

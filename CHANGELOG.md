@@ -70,3 +70,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README and `install.sh` say that the language servers of Neovim install when the first file is opened
 - The Java language server comes from Homebrew, because the download of Mason no longer exists
 - Neovim supports Lombok in Java projects. `install.sh` downloads the version pinned in `packages/lombok.sha256`
+- The Java language server starts when `JAVA_HOME` points to Java 21, as it does with mise
