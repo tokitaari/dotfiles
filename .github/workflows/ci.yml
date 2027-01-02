@@ -70,6 +70,16 @@ jobs:
           export HOME
           ./install.sh --profile server
           "$HOME/.local/bin/starship" --version
+          "$HOME/.local/bin/az" version
+      # The short PATH hides the tools that the runner already has
+      - name: Install the server profile without root
+        if: runner.os == 'macOS'
+        run: |
+          HOME="$(mktemp -d)"
+          export HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          ./install.sh --profile server --no-root
+          "$HOME/.local/bin/starship" --version
+          "$HOME/.local/bin/az" version
       - name: Apply each profile
         run: |
           bash --version | head -n 1

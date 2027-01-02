@@ -24,11 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `windows/install.ps1` shows what each choice installs, and has `-Scope`, `-NoPackages`, `-DryRun` and `-Uninstall`
 - Azure CLI and Git on Windows, including the Git settings and aliases
 - Windows tests on Windows Server 2022 and 2025, and PSScriptAnalyzer
+- `install.sh` shows what each profile installs, sets up and leaves out, and asks for one
+- `install.sh --no-root` skips only what needs root
+- Azure CLI in every profile, with Tab completion and without telemetry
 
 ### Changed
 
 - `windows/install.ps1` uses Scoop or pinned installers instead of winget, which Windows Server 2022 and older do not have
 - Git settings without personal data moved to `~/.config/git/common`, which the Git configuration includes
+- Profile detection only makes a suggestion, and a rerun suggests the last choice
 
 ### Fixed
 
@@ -41,3 +45,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `container` profile no longer gets the tmux and Starship configuration
 - `install.sh --dry-run` no longer installs chezmoi into `~/.local/bin`
 - The `server` and `container` profiles install `curl`, which the installer needs
+- `install.sh` also backs up an existing `~/.config/git/common`

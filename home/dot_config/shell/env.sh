@@ -31,3 +31,4 @@ export VISUAL="$EDITOR"
 export PAGER=less
 export LESS=-FRX
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
+export AZURE_CORE_COLLECT_TELEMETRY=false

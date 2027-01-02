@@ -25,6 +25,11 @@ if ! shopt -oq posix; then
   unset _f
 fi
 
+# Azure CLI, if install.sh installed it
+_f="$HOME/.local/share/azure-cli/az.completion.sh"
+[ -r "$_f" ] && . "$_f"
+unset _f
+
 has fzf && fzf --bash >/dev/null 2>&1 && eval "$(fzf --bash)"
 has zoxide && eval "$(zoxide init bash)"
 has direnv && eval "$(direnv hook bash)"

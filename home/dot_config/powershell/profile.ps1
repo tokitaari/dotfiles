@@ -2,6 +2,7 @@
 function Test-Tool([string]$Name) { [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue) }
 
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:AZURE_CORE_COLLECT_TELEMETRY = 'false'
 
 if (Test-Tool nvim) {
     $env:EDITOR = 'nvim'

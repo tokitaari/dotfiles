@@ -2,11 +2,13 @@
 
 Cross-platform dotfiles for macOS, WSL2, Ubuntu/Debian, RHEL-based distributions and dev containers, supporting both Bash and Zsh.
 
-Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script detects one of three profiles:
+Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script suggests a profile, and you choose:
 
 - **workstation**: full toolset via Homebrew, terminal and font setup
 - **server**: lean shell, Git, tmux and prompt configuration, usable without root
-- **container**: minimal shell and Git setup
+- **container**: minimal shell and Git setup, always used inside containers
+
+Every profile includes the Azure CLI.
 
 Existing dotfiles are backed up before they are replaced.
 
@@ -17,7 +19,7 @@ Existing dotfiles are backed up before they are replaced.
 ```sh
 git clone https://github.com/tokitaari/dotfiles.git ~/dotfiles && cd ~/dotfiles
 ./install.sh --dry-run        # preview first
-./install.sh                  # profile is auto-detected
+./install.sh                  # shows what each profile installs and asks
 ```
 
 ### Windows
@@ -57,16 +59,28 @@ The script also sets the Nerd Font in Windows Terminal, unless one is set alread
 
 | Profile | Packages | Configuration |
 |---|---|---|
-| `workstation` | Homebrew (`packages/Brewfile`) | everything |
-| `server` | dnf/apt (`packages/server.txt`), Starship | shell, Git, tmux, prompt |
-| `container` | dnf/apt (`packages/container.txt`) | shell, Git |
+| `workstation` | Homebrew (`packages/Brewfile`), Azure CLI | everything |
+| `server` | dnf/apt (`packages/server.txt`), Starship, Azure CLI | shell, Git, tmux, prompt |
+| `container` | dnf/apt (`packages/container.txt`), Azure CLI | shell, Git |
 
-Auto-detection picks `container` inside containers, and `server` on RHEL-based distributions and on Linux without a desktop.
-Everything else, including macOS and Ubuntu on WSL2, is a `workstation`. Override it with `--profile`.
+The script suggests your last choice. On the first run it suggests `server` on RHEL-based distributions and on Linux
+without a desktop, and `workstation` everywhere else, including macOS and Ubuntu on WSL2.
+`--profile` skips the question. Without a terminal, such as in CI, the script uses the suggestion.
 
-Without root: `./install.sh --profile server --no-packages`. This skips Starship too.
-If the machine has no `sudo`, leave out `--no-packages`: only the system packages are skipped then.
-chezmoi and Starship are installed into `~/.local/bin`.
+| Option | Effect |
+|---|---|
+| `--no-root` | skips what needs root: the system packages, and Homebrew if it is missing |
+| `--no-packages` | sets up the configuration only and installs nothing but chezmoi |
+
+chezmoi, and Starship and the Azure CLI if they are missing, are installed into `~/.local` without root.
+
+The Azure CLI comes from PyPI through [uv](https://docs.astral.sh/uv/). It takes about 450 MB, and 100 MB more
+if the system has no Python from 3.10 to 3.14. Microsoft's documentation does not mention this route.
+Sign in with `az login`. To update it:
+
+```sh
+uv pip install --python ~/.local/share/azure-cli --prerelease allow --upgrade azure-cli
+```
 
 Existing files are copied to `~/.dotfiles-backup/<timestamp>/`.
 chezmoi remembers the path of this clone. If you move it, run `./install.sh --no-packages` again.

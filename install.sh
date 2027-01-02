@@ -5,13 +5,15 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE=""
 PACKAGES=1
+ROOT=1
 DRY_RUN=0
 
 usage() {
   cat <<EOF
-Usage: ./install.sh [--profile workstation|server|container] [--no-packages] [--dry-run]
-  --profile      default: auto-detected
-  --no-packages  configuration only, no package installation (no root needed)
+Usage: ./install.sh [--profile workstation|server|container] [--no-root | --no-packages] [--dry-run]
+  --profile      skip the question; without a terminal, the last or detected profile is used
+  --no-root      skip everything that needs root, install the rest into ~/.local
+  --no-packages  configuration only, install nothing but chezmoi
   --dry-run      show the changes, install and change nothing
 EOF
 }
@@ -31,6 +33,9 @@ while [ $# -gt 0 ]; do
       ;;
     --no-packages)
       PACKAGES=0; shift
+      ;;
+    --no-root)
+      ROOT=0; shift
       ;;
     --dry-run)
       DRY_RUN=1; shift
@@ -66,6 +71,111 @@ has_desktop() {
 
 is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 
+# The choice of the last run, stored by chezmoi
+last_profile() {
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml" p
+  [ -r "$f" ] || return 1
+  p="$(sed -n 's/^ *profile = "\(.*\)"$/\1/p' "$f")"
+  case "$p" in
+    workstation | server) echo "$p" ;;
+    *) return 1 ;;
+  esac
+}
+
+detect_reason() {
+  if [ "$(uname -s)" = Darwin ]; then
+    echo macOS
+  elif [ "$1" = server ]; then
+    if has_desktop || is_wsl; then echo "RHEL-based"; else echo "no desktop found"; fi
+  elif is_wsl; then
+    echo WSL
+  else
+    echo "desktop found"
+  fi
+}
+
+# What a profile installs, sets up and leaves out, with the current options
+describe_profile() {
+  local installs="" sets="shell, Git" out=""
+  case "$1" in
+    workstation)
+      if [ "$ROOT" -eq 1 ] || find_brew >/dev/null; then
+        installs="Homebrew tools (packages/Brewfile), "
+      else
+        out="Homebrew tools (--no-root), "
+      fi
+      if is_wsl; then
+        out="${out}terminal and font (see windows/install.ps1), "
+      elif [ "$(uname -s)" = Linux ]; then
+        installs="${installs}Nerd Font, "
+        out="${out}WezTerm itself, "
+      fi
+      installs="${installs}Starship, Azure CLI"
+      sets="$sets, tmux, prompt, WezTerm, mise, atuin, PowerShell"
+      ;;
+    server | container)
+      if [ "$ROOT" -eq 1 ]; then
+        installs="system packages (packages/$1.txt), "
+      else
+        out="system packages (--no-root), "
+      fi
+      out="${out}Homebrew, mise, atuin, WezTerm and PowerShell settings, "
+      if [ "$1" = server ]; then
+        installs="${installs}Starship, "
+        sets="$sets, tmux, prompt"
+      else
+        out="${out}tmux, prompt, "
+      fi
+      installs="${installs}Azure CLI"
+      ;;
+  esac
+  if [ "$PACKAGES" -eq 0 ]; then
+    installs="nothing (--no-packages)"
+  fi
+  out="${out%, }"
+  printf '     installs:   %s\n     sets up:    %s\n     leaves out: %s\n' "$installs" "$sets" "${out:-nothing}"
+}
+
+# Sets PROFILE. Detection only suggests, the user decides.
+choose_profile() {
+  local detected suggested reason number answer mark p i
+  detected="$(detect_profile)"
+  if [ "$detected" = container ]; then
+    PROFILE=container; return 0
+  fi
+  if suggested="$(last_profile)"; then
+    reason="last choice"
+  else
+    suggested="$detected"
+    reason="$(detect_reason "$detected")"
+  fi
+  if [ ! -t 0 ]; then
+    PROFILE="$suggested"; return 0
+  fi
+  number=1
+  echo "Profile for this machine:"
+  i=0
+  for p in workstation server; do
+    i=$((i + 1))
+    mark=""
+    if [ "$p" = "$suggested" ]; then
+      number=$i
+      mark="  (suggested: $reason)"
+    fi
+    printf '  %s) %s%s\n' "$i" "$p" "$mark"
+    describe_profile "$p"
+  done
+  while [ -z "$PROFILE" ]; do
+    printf 'Choice [%s]: ' "$number"
+    read -r answer || die "No profile chosen"
+    case "${answer:-$number}" in
+      1 | workstation) PROFILE=workstation ;;
+      2 | server) PROFILE=server ;;
+      *) echo "Please enter 1 or 2." ;;
+    esac
+  done
+}
+
 run_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
@@ -78,6 +188,7 @@ run_root() {
 
 install_native() {
   local list="$REPO_DIR/packages/$1.txt" pm pkg
+  [ "$ROOT" -eq 1 ] || return 0
   if has dnf; then
     pm=dnf
   elif has apt-get; then
@@ -114,6 +225,10 @@ find_brew() {
 install_homebrew() {
   local brew script
   if ! brew="$(find_brew)"; then
+    if [ "$ROOT" -eq 0 ]; then
+      warn "Homebrew is missing and its installer needs root, skipping its packages"
+      return 0
+    fi
     log "Installing Homebrew (official installer, may ask for sudo)"
     script="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
     /bin/bash -c "$script"
@@ -141,7 +256,7 @@ install_linux_font() {
   rm -rf "$tmp"
 }
 
-# Servers have no Homebrew, and older distributions do not package starship
+# Without Homebrew. Older distributions do not package starship
 install_starship() {
   local script
   if has starship || [ -x "$HOME/.local/bin/starship" ]; then return 0; fi
@@ -151,6 +266,36 @@ install_starship() {
     ! sh -c "$script" -- --yes --bin-dir "$HOME/.local/bin" >/dev/null; then
     warn "Could not install starship, keeping the default prompt"
   fi
+}
+
+# uv needs no root, and works where Microsoft has no packages
+install_azure_cli() {
+  local dir="$HOME/.local/share/azure-cli" script
+  PATH="$HOME/.local/bin:$PATH"
+  has az && return 0
+  log "Installing Azure CLI into ~/.local (about 450 MB)"
+  mkdir -p "$HOME/.local/bin"
+  if ! has uv; then
+    if ! script="$(curl -fsSL https://astral.sh/uv/install.sh)" ||
+      ! UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh -c "$script" >/dev/null; then
+      warn "Could not install uv, skipping Azure CLI"
+      return 0
+    fi
+  fi
+  # uv downloads its own Python if the system has none in this range
+  # Azure CLI depends on pre-releases. Without them, uv falls back to a version from 2019.
+  if ! uv venv --quiet --clear --python '>=3.10,<3.15' "$dir" ||
+    ! uv --no-cache pip install --quiet --python "$dir" --prerelease allow 'azure-cli>=2.94' ||
+    ! "$dir/bin/register-python-argcomplete" az >"$dir/az.completion.sh"; then
+    warn "Could not install Azure CLI"
+    return 0
+  fi
+  # Not "uv tool install": the az script from PyPI runs the first python in PATH
+  cat >"$HOME/.local/bin/az" <<'EOF'
+#!/bin/sh
+exec "$HOME/.local/share/azure-cli/bin/python" -I -m azure.cli "$@"
+EOF
+  chmod +x "$HOME/.local/bin/az"
 }
 
 # $1: directory to install into if chezmoi is missing
@@ -169,7 +314,7 @@ ensure_chezmoi() {
 backup() {
   local dest f
   dest="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
-  for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/ignore \
+  for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/common .config/git/ignore \
     .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh \
     .config/starship.toml .config/tmux/tmux.conf .config/wezterm/wezterm.lua \
     .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1; do
@@ -181,12 +326,17 @@ backup() {
   if [ -d "$dest" ]; then log "Backup: $dest"; fi
 }
 
-[ -n "$PROFILE" ] || PROFILE="$(detect_profile)"
+ASKED=0
+if [ -z "$PROFILE" ]; then
+  choose_profile
+  if [ -t 0 ] && [ "$PROFILE" != container ]; then ASKED=1; fi
+fi
 case "$PROFILE" in
   workstation | server | container) ;;
   *) die "Unknown profile: $PROFILE" ;;
 esac
 log "Profile: $PROFILE"
+if [ "$ASKED" -eq 0 ]; then describe_profile "$PROFILE"; fi
 
 if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
   case "$PROFILE" in
@@ -194,12 +344,10 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
       install_homebrew
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then install_linux_font; fi
       ;;
-    server)
-      install_native server
-      install_starship
-      ;;
-    container) install_native container ;;
+    *) install_native "$PROFILE" ;;
   esac
+  if [ "$PROFILE" != container ]; then install_starship; fi
+  install_azure_cli
 fi
 
 export DOTFILES_PROFILE="$PROFILE"

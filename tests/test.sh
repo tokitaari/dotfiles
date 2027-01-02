@@ -27,6 +27,33 @@ test -z "$(find "$tmp" -type f)"
 rm -rf "$tmp"
 echo "ok: dry run"
 
+# In a terminal, the user picks the profile. Detection wins in containers.
+if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containerenv ]; then
+  tmp="$(mktemp -d)"
+  if [ "$(uname -s)" = Darwin ]; then
+    run=(script -q /dev/null ./install.sh --dry-run)
+  else
+    run=(script -qec "./install.sh --dry-run" /dev/null)
+  fi
+  for choice in 1:workstation 2:server; do
+    # The sleep keeps the terminal open until the choice is read
+    (
+      echo "${choice%%:*}"
+      sleep 5
+    ) | HOME="$tmp" "${run[@]}" >"$tmp/out"
+    grep -q "Profile: ${choice#*:}" "$tmp/out"
+  done
+  # Without a terminal, the last choice counts
+  mkdir -p "$tmp/.config/chezmoi"
+  for profile in workstation server; do
+    printf '[data]\n    profile = "%s"\n' "$profile" >"$tmp/.config/chezmoi/chezmoi.toml"
+    HOME="$tmp" ./install.sh --dry-run </dev/null >"$tmp/out"
+    grep -q "Profile: $profile" "$tmp/out"
+  done
+  rm -rf "$tmp"
+  echo "ok: profile choice"
+fi
+
 for profile in workstation server container; do
   tmp="$(mktemp -d)"
   mkdir -p "$tmp/.config/shell"
