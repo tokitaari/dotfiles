@@ -70,7 +70,8 @@ function Test-AfterAllUsers {
     foreach ($command in 'git', 'pwsh', 'starship', 'az') {
         Assert "$command is available" { [bool](Get-Command $command -CommandType Application -ErrorAction SilentlyContinue) }
     }
-    Assert 'Git has no aliases or defaults of ours' { -not (git config alias.lg) -and -not (git config pull.rebase) }
+    # Git for Windows itself sets pull.rebase to false
+    Assert 'Git has no aliases or defaults of ours' { -not (git config alias.lg) -and -not (git config rebase.autoStash) -and (git config pull.rebase) -ne 'true' }
     Assert 'PowerShell 7 has no aliases or prompt of ours' { (& $pwsh -Command '[bool](Get-Command gs, mkcd -ErrorAction SilentlyContinue); (Get-Command prompt).Definition -match ''starship''') -join ' ' -eq 'False False' }
     Assert 'no variable points to our settings' { -not $env:STARSHIP_CONFIG -and -not $env:RIO_CONFIG_HOME }
     Assert 'there are no settings in the home folder' { -not (Test-Path "$env:USERPROFILE\.config") -and -not (Test-Path "$env:LOCALAPPDATA\rio") }
@@ -130,6 +131,11 @@ function Remove-Preinstalled {
     }
 }
 
+if ($AsUser) {
+    # Start-Process leaves the working folder here. A real sign-in sets the home folder.
+    $env:HOMEDRIVE = Split-Path -Qualifier $env:USERPROFILE
+    $env:HOMEPATH = Split-Path -NoQualifier $env:USERPROFILE
+}
 switch ($AsUser) {
     'OnlyMe' { Test-CurrentUser; exit $failures }
     'AfterAllUsers' { Test-AfterAllUsers; exit $failures }

@@ -33,8 +33,9 @@ $rioConfig = "$env:LOCALAPPDATA\rio\config.toml"
 $gitInclude = "[include]`n`tpath = common`n"
 $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-# Git looks here in this order
-$gitHome = @($env:HOME, "$env:HOMEDRIVE$env:HOMEPATH", $userHome) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+# Git looks here in this order, and also skips the system folder that some services start in
+$gitHome = @($env:HOME, "$env:HOMEDRIVE$env:HOMEPATH", $userHome) |
+    Where-Object { $_ -and (Test-Path $_) -and $_ -notlike "$env:SystemRoot\*" } | Select-Object -First 1
 $failed = @()
 
 function Write-Step([string]$Text) { Write-Host "==> $Text" }
@@ -206,8 +207,11 @@ function Install-ForUser {
             Install-Scoop
             $env:Path = "$scoop\shims;$env:Path"
             if ($bucket -ne 'main' -and -not (Test-Path "$scoop\buckets\$bucket")) { Invoke-Scoop bucket add $bucket }
+            # New accounts lack this key, and Scoop's font script does not create it
+            if ($package.type -eq 'font' -and -not (Test-Path "HKCU:\$fontsKey")) { New-Item "HKCU:\$fontsKey" -Force | Out-Null }
             Invoke-Scoop install $package.scoop
             if (-not (Test-Path "$scoop\apps\$app\current")) { throw 'Scoop reported an error' }
+            if ($package.type -eq 'font' -and -not (Test-Font HKLM, HKCU)) { throw 'the font files are there, but not registered' }
             $script:state.packages += $package.name
             if ($package.type -eq 'font') { Update-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" }
         } catch {

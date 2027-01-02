@@ -20,6 +20,9 @@ if [ "${1:-}" != --profiles ]; then
 fi
 [ "${1:-}" != --lint ] || exit 0
 
+# GitHub's Ubuntu image sets this, and it would win over the throwaway HOME
+unset XDG_CONFIG_HOME
+
 # A dry run leaves HOME untouched
 tmp="$(mktemp -d)"
 HOME="$tmp" ./install.sh --profile server --dry-run </dev/null >/dev/null
