@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - DiffBandit in Neovim, and as the tool for `git mergetool` and `git difftool` on workstations
 - `tests/test-nvim.sh`, which CI runs on Ubuntu and macOS
 - `install.sh` installs a C compiler on Linux workstations that have none
+- Secrets on workstations with age and sops: `secrets.sh` creates, restores and replaces the key and edits tokens, `with-secrets` passes them to one command
+- Encrypted files are skipped where the key is missing
+- A gitleaks rule for age keys, a check that encrypted files hold no plain text, and `tests/test-secrets.sh`
 
 ### Changed
 

@@ -1,21 +1,38 @@
 #!/usr/bin/env bash
 # Lint, then apply each profile to a throwaway HOME.
-# Usage: tests/test.sh [--lint | --profiles]   (default: both)
+# Usage: tests/test.sh [--lint | --secrets | --profiles]   (default: all)
+# --secrets is part of --lint and only looks for plain text in encrypted files
 set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo"
 
 case "${1:-}" in
-  '' | --lint | --profiles) ;;
+  '' | --lint | --secrets | --profiles) ;;
   *)
-    echo "Usage: tests/test.sh [--lint | --profiles]" >&2
+    echo "Usage: tests/test.sh [--lint | --secrets | --profiles]" >&2
     exit 2
     ;;
 esac
 
 if [ "${1:-}" != --profiles ]; then
-  shellcheck -x -e SC1090,SC1091 install.sh tests/*.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
-  shfmt -i 2 -ci -d install.sh tests/*.sh
+  while IFS= read -r file; do
+    if [ "$(head -n 1 "$file")" != '-----BEGIN AGE ENCRYPTED FILE-----' ]; then
+      echo "Not encrypted: $file" >&2; exit 1
+    fi
+  done < <(find home -type f -name 'encrypted_*')
+  # In sops files, every line above the metadata holds an encrypted value
+  while IFS= read -r file; do
+    if ! awk '/^sops:/ { found = 1; exit } NF && !/ENC\[AES256_GCM,/ { exit } END { exit !found }' "$file"; then
+      echo "Not encrypted: $file" >&2; exit 1
+    fi
+  done < <(find home/dot_config -type f -path '*/secrets/*')
+  echo "ok: encrypted files"
+fi
+[ "${1:-}" != --secrets ] || exit 0
+
+if [ "${1:-}" != --profiles ]; then
+  shellcheck -x -e SC1090,SC1091 install.sh secrets.sh tests/*.sh home/dot_bashrc home/dot_bash_profile home/dot_config/shell/*.sh
+  shfmt -i 2 -ci -d install.sh secrets.sh tests/*.sh
   echo "ok: lint"
 fi
 [ "${1:-}" != --lint ] || exit 0

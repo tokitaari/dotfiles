@@ -396,6 +396,13 @@ backup() {
       mv "$f" "$dest/.config/nvim"
     fi
   fi
+  # Encrypted files, unless they are already up to date: a backup is plain text
+  while IFS= read -r f; do
+    if [ -f "$HOME/$f" ] && ! chezmoi verify "$HOME/$f"; then
+      mkdir -p "$dest/$(dirname "$f")"
+      cp -pL "$HOME/$f" "$dest/$f"
+    fi
+  done < <(chezmoi managed --include encrypted)
   if [ -d "$dest" ]; then log "Backup: $dest"; fi
 }
 
@@ -440,11 +447,14 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 ensure_chezmoi "$HOME/.local/bin"
-backup
 if [ -t 0 ]; then
-  chezmoi init --source "$REPO_DIR" --apply
+  chezmoi init --source "$REPO_DIR"
+  backup
+  chezmoi apply
 else
-  chezmoi init --source "$REPO_DIR" --apply --promptDefaults --force
+  chezmoi init --source "$REPO_DIR" --promptDefaults --force
+  backup
+  chezmoi apply --force
 fi
 
 log "Done. Start a new shell: exec \$SHELL -l"

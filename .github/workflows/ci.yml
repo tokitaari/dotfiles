@@ -109,6 +109,29 @@ jobs:
       - name: Install the plugins and open one file per language
         run: ./tests/test-nvim.sh
 
+  secrets:
+    name: secrets (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            brew: /home/linuxbrew/.linuxbrew/bin
+          - runner: macos-15
+            brew: /opt/homebrew/bin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install age, sops and chezmoi
+        run: |
+          echo "${{ matrix.brew }}" >>"$GITHUB_PATH"
+          "${{ matrix.brew }}/brew" install age sops chezmoi
+      - name: Create, use, restore and replace a throwaway key
+        run: ./tests/test-secrets.sh
+
   windows:
     name: windows (${{ matrix.runner }})
     strategy:

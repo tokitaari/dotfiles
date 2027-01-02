@@ -12,7 +12,7 @@ Every profile includes the Azure CLI.
 
 Existing dotfiles are backed up before they are replaced.
 
-**Roadmap:** cloud tooling, secrets management and opt-in AI assistance.
+**Roadmap:** cloud tooling and opt-in AI assistance.
 
 ## Installation
 
@@ -124,19 +124,43 @@ and `:w` resolves it.
 Plugin versions are pinned in `lazy-lock.json`, language servers are not. To update the plugins, run `:Lazy update` in Neovim, then
 `chezmoi re-add ~/.config/nvim/lazy-lock.json`, and commit the file.
 
+## Secrets
+
+Workstations can keep secrets in this repository, encrypted with [age](https://age-encryption.org) and [sops](https://getsops.io).
+Without the key, encrypted files are skipped and everything else works. Servers, containers and the Windows side never get them.
+
+| Step | Command |
+|---|---|
+| Create your key, once | `./secrets.sh new-key`, then commit `home/.age-recipient` |
+| Enter it on another workstation | `./secrets.sh restore-key`, then `chezmoi apply` |
+| Edit tokens | `./secrets.sh edit`, one `NAME: value` per line |
+| Use tokens in one command | `with-secrets terraform plan` |
+| Encrypt a whole file | `chezmoi add --encrypt ~/.npmrc` |
+| Save later changes to that file | `chezmoi re-add ~/.npmrc` |
+| Replace the key | `./secrets.sh replace-key`, then `restore-key` on the other workstations |
+
+- The key is in `~/.config/sops/age/keys.txt`. **Keep a copy in your password manager.** Without it, a lost key means lost secrets.
+- Tokens stay encrypted on disk. Their names are readable, and so are the names of encrypted files.
+- Files from `chezmoi add --encrypt` are plain text in your home folder, because programs must read them. So is the backup
+  that `install.sh` makes before it replaces a different version of such a file.
+- Old commits keep old versions. If the key leaks, `replace-key` is not enough: replace every token and password too.
+- `chezmoi diff` leaves encrypted files out, so it does not print them. `chezmoi status` lists them.
+- In a fork, delete `home/.age-recipient`, `home/dot_config/secrets` and all `encrypted_*` files before `new-key`.
+
 ## Maintenance
 
 ```sh
 chezmoi diff        # show differences
 chezmoi apply       # apply them
 prek install        # enable Git hooks
-./tests/test.sh     # lint and profile tests (--lint or --profiles for one part)
+./tests/test.sh     # lint and profile tests (--lint, --secrets or --profiles for one part)
 ```
 
 Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
 (see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
 `server` profile on Debian, Rocky Linux and macOS only. `tests/test-nvim.sh` installs the Neovim plugins and opens
-one file per language, on Ubuntu and macOS. `tests/test-windows.ps1` installs, checks and uninstalls both
+one file per language, on Ubuntu and macOS. `tests/test-secrets.sh` creates, uses, restores and replaces a throwaway key
+in a copy of the repository, also on both. `tests/test-windows.ps1` installs, checks and uninstalls both
 Windows scopes on Windows Server 2022 and 2025, in CI only, because it changes the whole machine.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

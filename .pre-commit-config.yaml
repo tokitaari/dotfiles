@@ -15,4 +15,4 @@ repos:
         name: shfmt
         entry: shfmt -i 2 -ci -d
         language: system
-        files: ^(install\.sh|tests/.*\.sh)$
+        files: ^(install\.sh|secrets\.sh|tests/.*\.sh)$

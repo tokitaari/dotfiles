@@ -8,10 +8,34 @@
 {{- $name := promptStringOnce . "name" "Git name" "" -}}
 {{- $email := promptStringOnce . "email" "Git email" "" -}}
 
+{{- /* Encrypted files only where the key for this repository is. See secrets.sh */ -}}
+{{- $key := joinPath .chezmoi.homeDir ".config/sops/age/keys.txt" -}}
+{{- $recipientFile := joinPath .chezmoi.sourceDir ".age-recipient" -}}
+{{- $recipient := "" -}}
+{{- $secrets := false -}}
+{{- if and (eq $profile "workstation") (stat $key) (stat $recipientFile) -}}
+{{-   $recipient = include $recipientFile | trim -}}
+{{-   $secrets = has (printf "# public key: %s" $recipient) (include $key | splitList "\n") -}}
+{{- end -}}
+
 {{- /* Plain `chezmoi diff` and `chezmoi apply` need to find this clone */}}
 sourceDir = {{ .chezmoi.workingTree | quote }}
+encryption = "age"
+# Older versions of age cannot read post-quantum keys
+useBuiltinAge = true
+{{- if $secrets }}
+
+[age]
+    identity = {{ $key | quote }}
+    recipient = {{ $recipient | quote }}
+
+# Never print decrypted files
+[diff]
+    exclude = ["encrypted"]
+{{- end }}
 
 [data]
     profile = {{ $profile | quote }}
     name = {{ $name | quote }}
     email = {{ $email | quote }}
+    secrets = {{ $secrets }}

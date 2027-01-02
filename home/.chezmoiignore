@@ -15,3 +15,10 @@
 {{ else }}
 .config/wezterm
 {{ end }}
+{{ if not (and (hasKey . "secrets") .secrets) }}
+.config/secrets
+{{- /* Without the key, one encrypted file would stop chezmoi apply */}}
+{{- range glob (joinPath .chezmoi.sourceDir "**/encrypted_*") }}
+{{ . | trimPrefix $.chezmoi.sourceDir | trimPrefix "/" | replaceAllRegex "(^|/)((encrypted|private|readonly|executable|empty|exact|create|modify)_)+" "$1" | replaceAllRegex "(^|/)dot_" "$1." | trimSuffix ".age" | trimSuffix ".tmpl" }}
+{{- end }}
+{{ end }}
