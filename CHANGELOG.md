@@ -64,3 +64,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `server` and `container` profiles install `curl`, which the installer needs
 - `install.sh` also backs up an existing `~/.config/git/common`
 - In WSL, `install.sh` no longer takes Windows programs, such as the Azure CLI, for installed Linux ones
+- A first start of Neovim installs the plugin versions from `lazy-lock.json`, not the newest ones
