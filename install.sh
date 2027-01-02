@@ -82,6 +82,10 @@ has_desktop() {
 
 is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
 
+# WSL adds the Windows folders to PATH. Programs there, such as az, are no replacement for the Linux ones.
+without_windows() { printf '%s\n' "$1" | tr ':' '\n' | grep -v '^/mnt/[a-zA-Z]\(/\|$\)' | paste -s -d : -; }
+if is_wsl; then PATH="$(without_windows "$PATH")"; fi
+
 # The choice of the last run, stored by chezmoi
 last_profile() {
   local f="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml" p

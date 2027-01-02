@@ -63,3 +63,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install.sh --dry-run` no longer installs chezmoi into `~/.local/bin`
 - The `server` and `container` profiles install `curl`, which the installer needs
 - `install.sh` also backs up an existing `~/.config/git/common`
+- In WSL, `install.sh` no longer takes Windows programs, such as the Azure CLI, for installed Linux ones

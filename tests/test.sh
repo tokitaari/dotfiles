@@ -47,6 +47,11 @@ test -z "$(find "$tmp" -type f)"
 rm -rf "$tmp"
 echo "ok: dry run"
 
+# In WSL, a Windows program does not count as installed
+eval "$(grep '^without_windows()' install.sh)"
+test "$(without_windows '/usr/bin:/mnt/c/Program Files (x86)/CLI2/wbin:/mnt/data/bin:/mnt/d:/bin')" = /usr/bin:/mnt/data/bin:/bin
+echo "ok: Windows folders"
+
 # In a terminal, the user picks the profile. Detection wins in containers.
 if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containerenv ]; then
   tmp="$(mktemp -d)"

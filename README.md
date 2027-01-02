@@ -92,6 +92,8 @@ session, Wayland or X11. WSL uses the terminal on the Windows side. An existing 
 
 chezmoi, and Starship and the Azure CLI if they are missing, are installed into `~/.local` without root.
 
+In WSL, programs on the Windows side do not count as installed.
+
 The Azure CLI comes from PyPI through [uv](https://docs.astral.sh/uv/). It takes about 450 MB, and 100 MB more
 if the system has no Python from 3.10 to 3.14. Microsoft's documentation does not mention this route.
 Sign in with `az login`. To update it:
