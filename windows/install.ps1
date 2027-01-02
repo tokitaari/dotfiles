@@ -29,8 +29,8 @@ $userState = "$env:LOCALAPPDATA\dotfiles\install.json"
 $userHome = $env:USERPROFILE
 $scoop = if ($env:SCOOP) { $env:SCOOP } else { "$userHome\scoop" }
 $fontsKey = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
+$rioConfig = "$env:LOCALAPPDATA\rio\config.toml"
 $gitInclude = "[include]`n`tpath = common`n"
-$shortcut = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WezTerm.lnk"
 $identity = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 $isAdmin = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # Git looks here in this order
@@ -195,7 +195,7 @@ function Install-ForUser {
             Test-Font HKLM, HKCU
         } else {
             (Test-Path "$scoop\apps\$app\current") -or (Get-Command $package.command -CommandType Application -ErrorAction SilentlyContinue) -or
-            (Get-Uninstall $package.display) -or ($package.type -eq 'wezterm' -and (Test-Path "$env:ProgramFiles\WezTerm\wezterm-gui.exe"))
+            (Get-Uninstall $package.display)
         }
         if ($present) {
             Write-Step "$($package.name) is already installed"
@@ -251,17 +251,6 @@ function Install-Font([string]$Archive, [string]$Directory) {
     Update-Font "$env:windir\Fonts"
 }
 
-function Install-WezTerm([string]$Archive, [string]$Directory) {
-    Expand-Archive $Archive "$Directory\wezterm" -Force
-    $source = Get-ChildItem "$Directory\wezterm" -Directory | Select-Object -First 1
-    New-Item -ItemType Directory -Force "$env:ProgramFiles\WezTerm" | Out-Null
-    # Copied, not moved: files must get the permissions of Program Files
-    Copy-Item "$($source.FullName)\*" "$env:ProgramFiles\WezTerm" -Recurse -Force
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    $link.TargetPath = "$env:ProgramFiles\WezTerm\wezterm-gui.exe"
-    $link.Save()
-}
-
 function ConvertTo-FullVersion([string]$Text) {
     $parts = @(($Text -replace '[^\d.].*').Split('.') | Where-Object { $_ }) + '0', '0', '0', '0'
     [version]($parts[0..3] -join '.')
@@ -274,7 +263,6 @@ function Install-ForMachine {
         $entry = if ($package.display) { Get-Uninstall $package.display }
         $present = switch ($package.type) {
             'font' { Test-Font HKLM }
-            'wezterm' { $entry -or (Test-Path "$env:ProgramFiles\WezTerm\wezterm-gui.exe") }
             default { $entry -and (ConvertTo-FullVersion $entry.DisplayVersion) -ge (ConvertTo-FullVersion $package.version) }
         }
         if ($present) {
@@ -288,7 +276,6 @@ function Install-ForMachine {
                 'msi' { Invoke-Installer msiexec.exe "/i `"$file`" /qn /norestart" }
                 'inno' { Invoke-Installer $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /ALLUSERS' }
                 'font' { Install-Font $file $downloads }
-                'wezterm' { Install-WezTerm $file $downloads }
             }
             # An older version that was here before stays after -Uninstall
             if (-not $entry) { $script:state.packages += $package.name }
@@ -365,8 +352,30 @@ function Test-ProfilePolicy([string]$Documents) {
     }
 }
 
+# "Ubuntu" if it exists, otherwise the newest "Ubuntu-XX.YY". Without them PowerShell 7.
+function Get-RioShell {
+    $distribution = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss\*' -ErrorAction SilentlyContinue |
+        ForEach-Object { $_.DistributionName } | Where-Object { $_ -match '^Ubuntu(-\d+\.\d+)?$' } |
+        Sort-Object { if ($_ -eq 'Ubuntu') { [version]'999.0' } else { [version]$_.Substring(7) } } | Select-Object -Last 1
+    if ($distribution) { return "program = `"wsl.exe`"`nargs = [`"-d`", `"$distribution`", `"--cd`", `"~`"]" }
+    if ((Test-Path "$scoop\apps\pwsh\current\pwsh.exe") -or (Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue)) {
+        return "program = `"pwsh.exe`"`nargs = []"
+    }
+}
+
+# Rio cannot look for WSL distributions or include files, so the shell is written here
+function Set-RioConfig {
+    $text = [IO.File]::ReadAllText("$dot\rio\config.toml")
+    $shell = Get-RioShell
+    if ($shell) { $text += "`n[shell]`n$shell`n" }
+    $file = "$env:TEMP\rio-config.toml"
+    [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding $false))
+    Copy-WithBackup $file $rioConfig
+    Remove-Item $file
+}
+
 function Set-UserConfig {
-    Copy-WithBackup "$dot\wezterm\wezterm.lua" "$userHome\.config\wezterm\wezterm.lua"
+    Set-RioConfig
     Copy-WithBackup "$dot\starship.toml" "$userHome\.config\starship.toml"
     Copy-WithBackup "$dot\git\common" "$gitHome\.config\git\common"
     Copy-WithBackup "$dot\git\ignore" "$gitHome\.config\git\ignore"
@@ -395,7 +404,6 @@ function Undo-Machine {
             switch ($package.type) {
                 'msi' { if ($entry) { Invoke-Installer msiexec.exe "/x $($entry.PSChildName) /qn /norestart" } }
                 'inno' { if ($entry) { Invoke-Installer $entry.UninstallString.Trim('"') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } }
-                'wezterm' { Remove-Item "$env:ProgramFiles\WezTerm", $shortcut -Recurse -Force }
                 'font' {
                     Update-Font "$env:windir\Fonts" -Release
                     foreach ($font in Get-ChildItem "$env:windir\Fonts" -Filter 'JetBrainsMonoNerdFont-*.ttf') {
@@ -469,7 +477,7 @@ if ($Uninstall) {
         Set-UserConfig
         Save-State $statePath
         Write-Host 'Open a new window to use the new programs and settings.'
-        Write-Host 'Note: WezTerm opens "Ubuntu" or the newest "Ubuntu-XX.YY". For another WSL distribution, set default_domain in wezterm.lua.'
+        Write-Host "Rio opens the shell at the end of $rioConfig. After adding a WSL distribution, run this script again."
     }
 }
 

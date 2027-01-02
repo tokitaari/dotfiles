@@ -70,17 +70,21 @@ for profile in workstation server container; do
   fi
   HOME="$tmp" git config --file "$tmp/.config/git/config" --list >/dev/null
   if [ "$profile" = workstation ]; then
-    test -f "$tmp/.config/wezterm/wezterm.lua"
     test -f "$tmp/.config/nvim/lazy-lock.json"
     test ! -e "$tmp/.config/nvim/lua/plugins/old.lua"
     test -f "$(echo "$tmp"/.dotfiles-backup/*/.config/nvim/lua/plugins/old.lua)"
     HOME="$tmp" git config --file "$tmp/.config/git/config" mergetool.diffbandit.cmd >/dev/null
   else
-    test ! -e "$tmp/.config/wezterm"
     # A Neovim setup that is not ours stays
     test -f "$tmp/.config/nvim/lua/plugins/old.lua"
     test ! -e "$tmp/.config/nvim/init.lua"
   fi
+  terminals="$(find "$tmp/.config" -maxdepth 1 \( -name rio -o -name wezterm \) -exec basename {} \;)"
+  case "$profile-$(uname -s)" in
+    workstation-Darwin) test "$terminals" = wezterm ;;
+    workstation-*) test "$terminals" = rio ;;
+    *) test -z "$terminals" ;;
+  esac
   if [ "$profile" = container ]; then
     test ! -e "$tmp/.config/tmux"
     test ! -e "$tmp/.config/starship.toml"

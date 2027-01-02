@@ -44,13 +44,14 @@ function Test-CurrentUser {
     Set-Content "$env:USERPROFILE\.config\starship.toml" '# old'
     Invoke-Install -Scope CurrentUser
     Assert 'only me installs without administrator rights' { $code -eq 0 }
-    foreach ($app in 'git', 'pwsh', 'starship', 'azure-cli', 'wezterm', 'JetBrainsMono-NF') {
+    foreach ($app in 'git', 'pwsh', 'starship', 'azure-cli', 'rio', 'JetBrainsMono-NF') {
         Assert "Scoop installed $app" { Test-Path "$env:USERPROFILE\scoop\apps\$app\current" }
     }
     $env:Path = "$env:USERPROFILE\scoop\shims;$env:USERPROFILE\scoop\apps\starship\current;$env:Path"
     Assert 'az starts' { "$(az version)" -match 'azure-cli' }
     Assert 'the font is registered' { (Get-Item 'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts').GetValueNames() -match 'JetBrainsMonoNerdFont' }
     Assert 'Git knows the alias and keeps the name' { (git config alias.lg) -and (git config user.name) -eq 'Test' }
+    Assert 'Rio opens PowerShell 7, because this user has no WSL' { (Get-Content -Raw "$env:LOCALAPPDATA\rio\config.toml") -match '(?s)JetBrainsMono.*\[shell\]\s+program = "pwsh.exe"' }
     Assert 'the old file has a backup' { (Get-Content "$env:USERPROFILE\.config\starship.toml.bak-*") -eq '# old' }
     Assert 'PowerShell 7 loads the profile' { (pwsh -Command '(Get-Command gs).CommandType') -eq 'Function' }
 
@@ -58,7 +59,7 @@ function Test-CurrentUser {
     Assert 'a second run works and makes no new backup' { $code -eq 0 -and @(Get-Item "$env:USERPROFILE\.config\starship.toml.bak-*").Count -eq 1 }
 
     Invoke-Install -Scope CurrentUser -Uninstall
-    Assert 'uninstall works' { $code -eq 0 -and -not (Test-Path "$docs\PowerShell\profile.ps1") -and -not (Test-Path "$env:USERPROFILE\scoop\apps\git\current") }
+    Assert 'uninstall works' { $code -eq 0 -and -not (Test-Path "$docs\PowerShell\profile.ps1") -and -not (Test-Path "$env:LOCALAPPDATA\rio\config.toml") -and -not (Test-Path "$env:USERPROFILE\scoop\apps\git\current") }
     Assert 'uninstall restores the old files' { (Get-Content "$env:USERPROFILE\.config\starship.toml") -eq '# old' -and (Get-Content $config)[0] -eq '[user]' }
 }
 
@@ -71,8 +72,8 @@ function Test-AfterAllUsers {
     }
     Assert 'Git has no aliases or defaults of ours' { -not (git config alias.lg) -and -not (git config pull.rebase) }
     Assert 'PowerShell 7 has no aliases or prompt of ours' { (& $pwsh -Command '[bool](Get-Command gs, mkcd -ErrorAction SilentlyContinue); (Get-Command prompt).Definition -match ''starship''') -join ' ' -eq 'False False' }
-    Assert 'no variable points to our settings' { -not $env:STARSHIP_CONFIG -and -not $env:WEZTERM_CONFIG_FILE }
-    Assert 'there are no settings in the home folder' { -not (Test-Path "$env:USERPROFILE\.config") }
+    Assert 'no variable points to our settings' { -not $env:STARSHIP_CONFIG -and -not $env:RIO_CONFIG_HOME }
+    Assert 'there are no settings in the home folder' { -not (Test-Path "$env:USERPROFILE\.config") -and -not (Test-Path "$env:LOCALAPPDATA\rio") }
 
     Invoke-Install -Scope CurrentUser
     Assert 'only me works afterwards and installs no program twice' { $code -eq 0 -and -not (Test-Path "$env:USERPROFILE\scoop") }
@@ -85,7 +86,7 @@ function Test-AllUsers {
     Assert 'all users without programs is refused' { $code -eq 1 }
     Invoke-Install -Scope AllUsers
     Assert 'all users installs' { $code -eq 0 }
-    $files = "$env:ProgramFiles\PowerShell\7\pwsh.exe", "$env:ProgramFiles\Git\cmd\git.exe", "$env:ProgramFiles\starship\bin\starship.exe", "$env:ProgramFiles\WezTerm\wezterm-gui.exe",
+    $files = "$env:ProgramFiles\PowerShell\7\pwsh.exe", "$env:ProgramFiles\Git\cmd\git.exe", "$env:ProgramFiles\starship\bin\starship.exe", "$env:ProgramFiles\Rio\rio.exe",
         "$env:ProgramFiles\Microsoft SDKs\Azure\CLI2\wbin\az.cmd", "$env:windir\Fonts\JetBrainsMonoNerdFont-Regular.ttf"
     foreach ($file in $files) { Assert "installed: $file" { Test-Path $file } }
     Assert 'only the list of programs is kept' { (Get-ChildItem $machineDir).Name -join ' ' -eq 'install.json' }

@@ -108,10 +108,14 @@ describe_profile() {
         out="${out}terminal and font (see windows/install.ps1), "
       elif [ "$(uname -s)" = Linux ]; then
         installs="${installs}Nerd Font, "
-        out="${out}WezTerm itself, "
+        if [ "$ROOT" -eq 1 ] && has_desktop; then
+          installs="${installs}Rio, "
+        else
+          out="${out}Rio (needs root and a desktop), "
+        fi
       fi
       installs="${installs}Starship, Azure CLI"
-      sets="$sets, tmux, prompt, Neovim (LazyVim), WezTerm, mise, atuin, PowerShell"
+      sets="$sets, tmux, prompt, Neovim (LazyVim), terminal, mise, atuin, PowerShell"
       ;;
     server | container)
       if [ "$ROOT" -eq 1 ]; then
@@ -119,7 +123,7 @@ describe_profile() {
       else
         out="system packages (--no-root), "
       fi
-      out="${out}Homebrew, mise, atuin, Neovim, WezTerm and PowerShell settings, "
+      out="${out}Homebrew, mise, atuin, Neovim, terminal and PowerShell settings, "
       if [ "$1" = server ]; then
         installs="${installs}Starship, "
         sets="$sets, tmux, prompt"
@@ -269,6 +273,52 @@ install_linux_font() {
   rm -rf "$tmp"
 }
 
+# Pinned in packages/rio-linux.sha256. Skipped if this version or a newer one is there.
+install_linux_rio() {
+  local list="$REPO_DIR/packages/rio-linux.sha256" session=x11 suffix file version tmp
+  # The Wayland build does not start in an X11 session
+  if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then session=wayland; fi
+  if has dnf; then
+    suffix="$(uname -m)_$session.rpm"
+  elif has apt-get; then
+    suffix="$(dpkg --print-architecture)_$session.deb"
+  else
+    warn "No dnf/apt found, skipping Rio"; return 0
+  fi
+  file="$(awk -v s="$suffix" 'substr($2, length($2) - length(s) + 1) == s { print $2 }' "$list")"
+  if [ -z "$file" ]; then
+    warn "No Rio package for $suffix"; return 0
+  fi
+  version="$(printf '%s' "$file" | sed 's/^rioterm[-_]\([0-9.]*\).*/\1/')"
+  if has rio && at_least "$(rio --version | awk '{ print $2 }')" "$version"; then return 0; fi
+  # The packages do not declare this. Rocky Linux 9 has 2.34.
+  if ! at_least "$(getconf GNU_LIBC_VERSION | awk '{ print $2 }')" 2.35; then
+    warn "This distribution is too old for Rio, which needs glibc 2.35"; return 0
+  fi
+  if [ "$ROOT" -eq 0 ] || ! run_root true; then
+    warn "No root/sudo, skipping Rio"; return 0
+  fi
+  log "Installing Rio $version"
+  tmp="$(mktemp -d)"
+  if curl -fsSL -o "$tmp/$file" "https://github.com/raphamorim/rio/releases/download/v$version/$file" &&
+    (cd "$tmp" && grep -F "  $file" "$list" | sha256sum -c --quiet -); then
+    # Rio needs libxkbcommon-x11 under X11, which its packages do not declare either
+    if has dnf; then
+      run_root dnf install -y -q "$tmp/$file" libxkbcommon-x11 </dev/null || warn "Could not install Rio"
+    else
+      chmod 755 "$tmp" # apt reads the file as its own user
+      run_root apt-get update -q
+      run_root apt-get install -y -q "$tmp/$file" libxkbcommon-x11-0 </dev/null || warn "Could not install Rio"
+    fi
+  else
+    warn "Could not download Rio, or its checksum is wrong"
+  fi
+  rm -rf "$tmp"
+}
+
+# True if version $1 is $2 or newer
+at_least() { [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+
 # Without Homebrew. Older distributions do not package starship
 install_starship() {
   local script
@@ -329,7 +379,7 @@ backup() {
   dest="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
   for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/common .config/git/ignore \
     .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh \
-    .config/starship.toml .config/tmux/tmux.conf .config/wezterm/wezterm.lua \
+    .config/starship.toml .config/tmux/tmux.conf .config/rio/config.toml .config/wezterm/wezterm.lua \
     .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1; do
     if [ -e "$HOME/$f" ]; then
       mkdir -p "$dest/$(dirname "$f")"
@@ -366,7 +416,10 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     workstation)
       install_homebrew
       install_compiler
-      if [ "$(uname -s)" = Linux ] && ! is_wsl; then install_linux_font; fi
+      if [ "$(uname -s)" = Linux ] && ! is_wsl; then
+        install_linux_font
+        if has_desktop; then install_linux_rio; fi
+      fi
       ;;
     *) install_native "$PROFILE" ;;
   esac

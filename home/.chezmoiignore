@@ -1,4 +1,5 @@
 {{ if ne .profile "workstation" }}
+.config/rio
 .config/wezterm
 .config/mise
 .config/nvim
@@ -8,4 +9,9 @@
 {{ if eq .profile "container" }}
 .config/starship.toml
 .config/tmux
+{{ end }}
+{{ if eq .chezmoi.os "darwin" }}
+.config/rio
+{{ else }}
+.config/wezterm
 {{ end }}

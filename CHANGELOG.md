@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - chezmoi-based layout with `workstation`, `server` and `container` profiles
 - Shared Bash and Zsh environment, aliases and functions
 - PowerShell profile with matching aliases
-- Configuration for Git, Starship, tmux, WezTerm, mise and atuin
+- Configuration for Git, Starship, tmux, Rio, WezTerm, mise and atuin
 - `install.sh` with profile detection, dry run and backup of existing files
 - `windows/install.ps1` for the Windows side of WSL2
 - Package lists for Homebrew, dnf and apt
@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Rio replaces WezTerm on Windows and Linux; macOS keeps WezTerm for now
+- `install.sh` installs Rio on Linux desktops, from a pinned package checked by SHA-256
 - `windows/install.ps1` uses Scoop or pinned installers instead of winget, which Windows Server 2022 and older do not have
 - Git settings without personal data moved to `~/.config/git/common`, which the Git configuration includes
 - Profile detection only makes a suggestion, and a rerun suggests the last choice
@@ -42,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `chezmoi diff` and `chezmoi apply` work after installation: the config now stores the path of the clone
 - `install.sh` also backs up existing files in `~/.config/shell`
-- WezTerm on Windows finds versioned distributions such as `Ubuntu-26.04`
+- The terminal on Windows finds versioned distributions such as `Ubuntu-26.04`
 - README shows a Windows install command that works with the default execution policy
 - Linux machines without a desktop are detected as `server` instead of `workstation`
 - The `server` profile installs Starship into `~/.local/bin`

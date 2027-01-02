@@ -40,7 +40,7 @@ The script shows what each choice installs and asks for one. `-Scope` skips the 
 | Programs | the latest ones, through [Scoop](https://scoop.sh) in `~\scoop` | pinned installers from `packages/windows.json`, checked by SHA-256 |
 | Settings | your own files, with backups as `<file>.bak-<timestamp>` | none, for anyone |
 
-- Both install Git, PowerShell 7, Starship, Azure CLI, WezTerm and the JetBrainsMono Nerd Font. Programs that are already there are skipped.
+- Both install Git, PowerShell 7, Starship, Azure CLI, [Rio](https://rioterm.com) and the JetBrainsMono Nerd Font. Programs that are already there are skipped.
 - `-NoPackages` sets up your settings only. `-Uninstall -Scope <scope>` removes what the script installed and restores the files it replaced.
 - After `-Scope AllUsers`, run `-Scope CurrentUser` in a normal window for your own settings. It skips the programs that are already there. Other users can do the same, or keep the defaults of the programs.
 - Set your Git name and email with `git config --global user.name` and `user.email`. Line endings keep the default of Git for Windows.
@@ -52,7 +52,19 @@ On a terminal server, WSL is usually missing, so there is no Bash, Zsh or tmux. 
 - A Group Policy for the execution policy overrides the bypass above.
 - AppLocker or App Control can block scripts, or programs in your user folder. Use `-NoPackages`, or ask the administrator to install for all users.
 
-With WSL, WezTerm opens the `Ubuntu` distribution, or the newest `Ubuntu-XX.YY` if there is none.
+Rio opens the `Ubuntu` WSL distribution, the newest `Ubuntu-XX.YY` if there is none, or PowerShell 7 without either.
+The script writes this into `%LOCALAPPDATA%\rio\config.toml`, so run it again after adding a distribution.
+
+Other users start with Rio's own font. For the Nerd Font, they add this to the same file in their account:
+
+```toml
+[fonts]
+family = "JetBrainsMono Nerd Font"
+```
+
+If Rio crashes at startup, set the environment variable `WGPU_BACKEND` to `dx12`. If it is slow on a machine without a
+graphics card, add `use-cpu = true` below a `[renderer]` line in `config.toml`. This mode is experimental and shows no images.
+
 The script also sets the Nerd Font in Windows Terminal, unless one is set already, and keeps a backup as `settings.json.bak-<timestamp>`.
 
 ### Profiles on Linux and macOS
@@ -66,6 +78,10 @@ The script also sets the Nerd Font in Windows Terminal, unless one is set alread
 The script suggests your last choice. On the first run it suggests `server` on RHEL-based distributions and on Linux
 without a desktop, and `workstation` everywhere else, including macOS and Ubuntu on WSL2.
 `--profile` skips the question. Without a terminal, such as in CI, the script uses the suggestion.
+
+The terminal is Rio on Linux and Windows, and WezTerm on macOS. On Linux, a `workstation` with a desktop gets the Rio
+package from `packages/rio-linux.sha256`, which needs `sudo` and glibc 2.35 (not Rocky Linux 9). It matches the running
+session, Wayland or X11. WSL uses the terminal on the Windows side. An existing WezTerm is not removed.
 
 | Option | Effect |
 |---|---|

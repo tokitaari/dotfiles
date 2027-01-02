@@ -40,13 +40,14 @@
     "sha256": "EC52EA7F2B1FFDB0A5B176EF5AC4EC0A3274E84E0285B2DF0FEDFCBBD56D53A6"
   },
   {
-    "name": "WezTerm",
-    "command": "wezterm",
-    "scoop": "extras/wezterm",
-    "type": "wezterm",
-    "display": "^WezTerm",
-    "url": "https://github.com/wezterm/wezterm/releases/download/20240203-110809-5046fc22/WezTerm-windows-20240203-110809-5046fc22.zip",
-    "sha256": "57e5d03b585303d81e8b8e96d1230362852eb39aca92b3b29c7a42cfb82f9ac4"
+    "name": "Rio",
+    "command": "rio",
+    "scoop": "extras/rio",
+    "type": "msi",
+    "display": "^Rio$",
+    "version": "0.6.1",
+    "url": "https://github.com/raphamorim/rio/releases/download/v0.6.1/rio-installer-x86_64.msi",
+    "sha256": "446EC114B2F2BD1753E7A700DD9BF97C4360C60C0D9C5DE651ABFF1F7B088D4D"
   },
   {
     "name": "JetBrainsMono Nerd Font",
