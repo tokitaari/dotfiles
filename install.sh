@@ -608,7 +608,7 @@ fi
 
 log "Done. Start a new shell: exec \$SHELL -l"
 if [ "$PROFILE" = workstation ]; then
-  log "Install runtimes and cloud tools: mise install. Then start nvim, which installs its plugins and language servers."
+  log "Install runtimes and cloud tools: mise install. Then start nvim, which installs its plugins, and open a file, which installs the language servers."
   if [ "$AI" != none ]; then log "Sign in to the AI tools yourself, see \"AI assistance\" in the README"; fi
   if is_wsl; then log "On Windows, also run windows/install.ps1"; fi
 fi

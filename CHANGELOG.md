@@ -67,3 +67,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A first start of Neovim installs the plugin versions from `lazy-lock.json`, not the newest ones
 - `tests/test.sh` no longer hangs in a shell that uses these dotfiles, shows progress and stops after a time limit
 - `install.sh --dry-run` uses the saved Git name and email and no longer shows them as removed
+- README and `install.sh` say that the language servers of Neovim install when the first file is opened

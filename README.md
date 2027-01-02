@@ -111,7 +111,7 @@ Personal settings that should not be versioned belong in `~/.config/shell/local.
 Workstations get [LazyVim](https://www.lazyvim.org/). Other profiles keep plain Neovim. An existing `~/.config/nvim` is moved to the backup folder.
 
 1. Run `mise install`, and open a new shell. The language servers need Node.js, .NET, Java and, for PowerShell scripts, `pwsh`.
-2. Start `nvim`. It installs the plugins, then the language servers in the background. `:Mason` shows the progress.
+2. Start `nvim`, which installs the plugins. Then open any file, and the language servers install in the background. `:Mason` shows the progress.
 
 | Languages | Source |
 |---|---|
