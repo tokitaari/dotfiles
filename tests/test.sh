@@ -59,7 +59,8 @@ echo "ok: Windows folders"
 
 # Too little space or a broken disk stops the installation
 eval "$(sed -n '/^disk_works()/,/^}/p; /^enough_space()/,/^}/p; /^missing_formulae()/,/^}/p' install.sh)"
-# shellcheck disable=SC2329 # enough_space calls it
+# enough_space calls it. Older versions of shellcheck report SC2317 instead.
+# shellcheck disable=SC2317,SC2329
 df() { printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 9 1 %s 1%% /\n' "$available"; }
 available=5242880
 enough_space / 5
@@ -90,7 +91,11 @@ if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containe
   if command -v timeout >/dev/null; then run=(timeout --foreground 120 "${run[@]}"); fi
   # Second line: the AI question, which only workstations get. Enter means none.
   for choice in '1\n:workstation' '1\n4:workstation' 2:server; do
-    echo "... profile choice: ${choice#*:}"
+    case "$choice" in
+      *4:*) echo "... profile choice: workstation with both AI tools" ;;
+      1*) echo "... profile choice: workstation without AI tools" ;;
+      *) echo "... profile choice: ${choice#*:}" ;;
+    esac
     # The sleep keeps the terminal open until the choice is read
     (
       printf '%b\n' "${choice%%:*}"
