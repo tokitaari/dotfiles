@@ -3,6 +3,7 @@ function Test-Tool([string]$Name) { [bool](Get-Command $Name -CommandType Applic
 
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:AZURE_CORE_COLLECT_TELEMETRY = 'false'
+$env:CHECKPOINT_DISABLE = '1'
 
 if (Test-Tool nvim) {
     $env:EDITOR = 'nvim'
@@ -43,5 +44,6 @@ function groot {
 }
 
 if (Test-Tool mise) { (& mise activate pwsh) | Out-String | Invoke-Expression }
+if (Test-Tool bicep) { $env:AZURE_BICEP_USE_BINARY_FROM_PATH = 'true' }
 if (Test-Tool zoxide) { (& zoxide init powershell) | Out-String | Invoke-Expression }
 if (Test-Tool starship) { (& starship init powershell) | Out-String | Invoke-Expression }

@@ -23,6 +23,7 @@ has fzf && fzf --zsh >/dev/null 2>&1 && eval "$(fzf --zsh)"
 has zoxide && eval "$(zoxide init zsh)"
 has direnv && eval "$(direnv hook zsh)"
 has mise && eval "$(mise activate zsh)"
+. "$HOME/.config/shell/cloud.sh"
 has atuin && eval "$(atuin init zsh --disable-up-arrow)"
 has starship && eval "$(starship init zsh)"
 

@@ -114,6 +114,15 @@ describe_profile() {
           out="${out}Rio (needs root and a desktop), "
         fi
       fi
+      if ! has docker; then
+        if [ "$(uname -s)" = Darwin ]; then
+          if [ "$ROOT" -eq 1 ] || find_brew >/dev/null; then installs="${installs}Docker with Colima, "; fi
+        elif [ "$ROOT" -eq 1 ] && has apt-get; then
+          installs="${installs}Docker, "
+        else
+          out="${out}Docker (needs root and apt), "
+        fi
+      fi
       installs="${installs}Starship, Azure CLI"
       sets="$sets, tmux, prompt, Neovim (LazyVim), terminal, mise, atuin, PowerShell"
       ;;
@@ -255,6 +264,50 @@ install_compiler() {
   has cc || warn "No C compiler, so Neovim cannot build its syntax parsers"
 }
 
+# An existing Docker, Docker Desktop included, stays as it is
+install_docker() {
+  local brew pkg version
+  if has docker; then return 0; fi
+  if [ "$(uname -s)" = Darwin ]; then
+    brew="$(find_brew)" || return 0
+    log "Installing Docker and Colima"
+    if ! "$brew" install colima docker docker-buildx docker-compose; then
+      warn "Could not install Docker"; return 0
+    fi
+    # Docker does not search Homebrew's folder for its plugins
+    mkdir -p "$HOME/.docker/cli-plugins"
+    for pkg in docker-buildx docker-compose; do
+      if [ ! -e "$HOME/.docker/cli-plugins/$pkg" ]; then
+        ln -sf "$("$brew" --prefix)/lib/docker/cli-plugins/$pkg" "$HOME/.docker/cli-plugins/$pkg"
+      fi
+    done
+    return 0
+  fi
+  if ! has apt-get; then
+    warn "Docker needs an extra package source on this distribution, skipping it"; return 0
+  fi
+  if [ "$ROOT" -eq 0 ] || ! run_root true; then
+    warn "No root/sudo, skipping Docker"; return 0
+  fi
+  log "Installing Docker"
+  run_root apt-get update -q || warn "Could not update the package lists"
+  # Debian has the client in docker-cli and Compose in docker-compose
+  for pkg in docker.io docker-cli docker-buildx docker-compose-v2 docker-compose; do
+    if [ "$pkg" = docker-compose ] && docker compose version >/dev/null 2>&1; then continue; fi
+    version="$(LC_ALL=C apt-cache policy "$pkg" | sed -n 's/^ *Candidate: //p')"
+    case "$pkg $version" in
+      # Compose 1 of Debian 12 is no "docker compose"
+      *' ' | *' (none)' | 'docker-compose 1.'*) continue ;;
+    esac
+    run_root apt-get install -y -q "$pkg" </dev/null || warn "Not installed: $pkg"
+  done
+  if ! has docker; then
+    warn "Could not install Docker"
+  elif ! docker compose version >/dev/null 2>&1; then
+    warn "This distribution has no current Docker Compose"
+  fi
+}
+
 # Linux with its own GUI only. macOS: cask, Windows/WSL: windows/install.ps1
 install_linux_font() {
   local dir="$HOME/.local/share/fonts/JetBrainsMonoNerd" tmp
@@ -378,7 +431,7 @@ backup() {
   local dest f
   dest="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
   for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/common .config/git/ignore \
-    .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh \
+    .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh .config/shell/cloud.sh \
     .config/starship.toml .config/tmux/tmux.conf .config/rio/config.toml .config/wezterm/wezterm.lua \
     .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1; do
     if [ -e "$HOME/$f" ]; then
@@ -423,6 +476,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     workstation)
       install_homebrew
       install_compiler
+      install_docker
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then
         install_linux_font
         if has_desktop; then install_linux_rio; fi
@@ -459,6 +513,6 @@ fi
 
 log "Done. Start a new shell: exec \$SHELL -l"
 if [ "$PROFILE" = workstation ]; then
-  log "Install runtimes: mise install. Then start nvim, which installs its plugins and language servers."
+  log "Install runtimes and cloud tools: mise install. Then start nvim, which installs its plugins and language servers."
   if is_wsl; then log "On Windows, also run windows/install.ps1"; fi
 fi

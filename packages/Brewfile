@@ -1,4 +1,6 @@
 brew "age"
+brew "ansible"
+brew "ansible-lint"
 brew "atuin"
 brew "bash"
 brew "bash-completion@2"

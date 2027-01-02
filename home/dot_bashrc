@@ -34,6 +34,7 @@ has fzf && fzf --bash >/dev/null 2>&1 && eval "$(fzf --bash)"
 has zoxide && eval "$(zoxide init bash)"
 has direnv && eval "$(direnv hook bash)"
 has mise && eval "$(mise activate bash)"
+. "$HOME/.config/shell/cloud.sh"
 has starship && eval "$(starship init bash)"
 # atuin also needs bash-preexec under Bash, so it is enabled in Zsh only
 

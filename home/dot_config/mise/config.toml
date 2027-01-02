@@ -5,5 +5,9 @@ dotnet = "lts"
 python = "latest"
 java = "temurin-21"
 terraform = "latest"
+tflint = "latest"
+hadolint = "latest"
+# Not the registry's "aqua:Azure/bicep": its Linux build is for musl and does not start on glibc
+"github:Azure/bicep" = { version = "latest", asset_pattern = "bicep-{{ os(macos='osx', windows='win') }}-{{ arch() }}", bin = "bicep" }
 # Neovim needs pwsh for PowerShell support. Homebrew installs it on macOS.
 powershell-core = { version = "latest", os = ["linux"] }

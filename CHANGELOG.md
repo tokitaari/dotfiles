@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secrets on workstations with age and sops: `secrets.sh` creates, restores and replaces the key and edits tokens, `with-secrets` passes them to one command
 - Encrypted files are skipped where the key is missing
 - A gitleaks rule for age keys, a check that encrypted files hold no plain text, and `tests/test-secrets.sh`
+- Cloud tools on workstations: Bicep, tflint and hadolint through mise, Ansible and ansible-lint through Homebrew
+- `install.sh` installs Docker with Compose and Buildx on Ubuntu, Debian and macOS (with Colima), unless Docker is already there
+- `az` uses the same Bicep as the shell, and Tab completes `terraform` and `tf`
+- Terraform no longer checks for updates at HashiCorp
+- `tests/test-cloud.sh` and `tests/test-docker.sh`, which CI runs
 
 ### Changed
 

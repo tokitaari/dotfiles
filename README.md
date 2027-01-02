@@ -4,7 +4,7 @@ Cross-platform dotfiles for macOS, WSL2, Ubuntu/Debian, RHEL-based distributions
 
 Configuration is managed with [chezmoi](https://www.chezmoi.io/). A single install script suggests a profile, and you choose:
 
-- **workstation**: full toolset via Homebrew, Neovim with language support, terminal and font setup
+- **workstation**: full toolset via Homebrew, cloud tools, Docker, Neovim with language support, terminal and font setup
 - **server**: lean shell, Git, tmux and prompt configuration, usable without root
 - **container**: minimal shell and Git setup, always used inside containers
 
@@ -12,7 +12,7 @@ Every profile includes the Azure CLI.
 
 Existing dotfiles are backed up before they are replaced.
 
-**Roadmap:** cloud tooling and opt-in AI assistance.
+**Roadmap:** opt-in AI assistance.
 
 ## Installation
 
@@ -71,7 +71,7 @@ The script also sets the Nerd Font in Windows Terminal, unless one is set alread
 
 | Profile | Packages | Configuration |
 |---|---|---|
-| `workstation` | Homebrew (`packages/Brewfile`), Azure CLI | everything |
+| `workstation` | Homebrew (`packages/Brewfile`), Docker, Azure CLI | everything |
 | `server` | dnf/apt (`packages/server.txt`), Starship, Azure CLI | shell, Git, tmux, prompt |
 | `container` | dnf/apt (`packages/container.txt`), Azure CLI | shell, Git |
 
@@ -85,7 +85,7 @@ session, Wayland or X11. WSL uses the terminal on the Windows side. An existing 
 
 | Option | Effect |
 |---|---|
-| `--no-root` | skips what needs root: the system packages, and Homebrew if it is missing |
+| `--no-root` | skips what needs root: the system packages, Docker on Linux, and Homebrew if it is missing |
 | `--no-packages` | sets up the configuration only and installs nothing but chezmoi |
 
 chezmoi, and Starship and the Azure CLI if they are missing, are installed into `~/.local` without root.
@@ -124,6 +124,31 @@ and `:w` resolves it.
 Plugin versions are pinned in `lazy-lock.json`, language servers are not. To update the plugins, run `:Lazy update` in Neovim, then
 `chezmoi re-add ~/.config/nvim/lazy-lock.json`, and commit the file.
 
+## Cloud tools
+
+On workstations, in addition to the Azure CLI:
+
+| Tool | Installed by |
+|---|---|
+| Terraform, tflint, Bicep, hadolint | `mise install`, in the versions of `~/.config/mise/config.toml` |
+| Ansible, ansible-lint | Homebrew |
+| Docker, Compose, Buildx | `install.sh`: system packages on Ubuntu and Debian, Homebrew with [Colima](https://github.com/abiosoft/colima) on macOS |
+
+- A project can pin its own versions in `mise.toml`.
+- In a terminal, `az` uses the Bicep from mise. Without it, and in scripts, `az` keeps its own copy.
+- Terraform does not contact HashiCorp for update checks. It still downloads providers from their registry.
+- For Azure rules in tflint, add the [azurerm ruleset](https://github.com/terraform-linters/tflint-ruleset-azurerm) to the
+  `.tflint.hcl` of a project and run `tflint --init`.
+
+An existing Docker, including Docker Desktop, is left alone.
+
+- **macOS:** start the engine with `colima start`.
+- **Linux and WSL2:** use `sudo docker`. To leave out `sudo`, run `sudo usermod -aG docker "$USER"` and sign in again.
+  Every program you run can then become root, so this is your decision.
+- **WSL2:** the engine starts by itself if systemd is on, which is the default for Ubuntu. Otherwise, run `sudo service docker start`.
+- **RHEL-based and Fedora:** not installed. Follow [Docker's instructions](https://docs.docker.com/engine/install/).
+- **Debian 12:** has no current Compose package. The script says so.
+
 ## Secrets
 
 Workstations can keep secrets in this repository, encrypted with [age](https://age-encryption.org) and [sops](https://getsops.io).
@@ -160,7 +185,9 @@ Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a 
 (see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
 `server` profile on Debian, Rocky Linux and macOS only. `tests/test-nvim.sh` installs the Neovim plugins and opens
 one file per language, on Ubuntu and macOS. `tests/test-secrets.sh` creates, uses, restores and replaces a throwaway key
-in a copy of the repository, also on both. `tests/test-windows.ps1` installs, checks and uninstalls both
+in a copy of the repository, also on both. `tests/test-cloud.sh` checks one small Terraform, Bicep, Ansible and Docker file,
+also on both, and deploys nothing. `tests/test-docker.sh` installs Docker on Debian and macOS, without starting it.
+`tests/test-windows.ps1` installs, checks and uninstalls both
 Windows scopes on Windows Server 2022 and 2025, in CI only, because it changes the whole machine.
 
 See [CHANGELOG.md](CHANGELOG.md) for the history of changes.

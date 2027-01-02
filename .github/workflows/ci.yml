@@ -80,6 +80,9 @@ jobs:
           ./install.sh --profile server --no-root
           "$HOME/.local/bin/starship" --version
           "$HOME/.local/bin/az" version
+      - name: Install Docker
+        if: startsWith(matrix.container, 'debian')
+        run: ./tests/test-docker.sh
       - name: Apply each profile
         run: |
           bash --version | head -n 1
@@ -131,6 +134,35 @@ jobs:
           "${{ matrix.brew }}/brew" install age sops chezmoi
       - name: Create, use, restore and replace a throwaway key
         run: ./tests/test-secrets.sh
+
+  cloud:
+    name: cloud (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            brew: /home/linuxbrew/.linuxbrew/bin
+          - runner: macos-15
+            brew: /opt/homebrew/bin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mise, Ansible and chezmoi
+        run: |
+          echo "${{ matrix.brew }}" >>"$GITHUB_PATH"
+          "${{ matrix.brew }}/brew" install mise ansible ansible-lint chezmoi
+      - name: Check one file per tool
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # mise reads the releases, which GitHub limits without it
+        run: ./tests/test-cloud.sh
+      # GitHub's Ubuntu image already has Docker. Debian is covered by the profiles job.
+      - name: Install Docker and Colima
+        if: runner.os == 'macOS'
+        run: ./tests/test-docker.sh
 
   windows:
     name: windows (${{ matrix.runner }})

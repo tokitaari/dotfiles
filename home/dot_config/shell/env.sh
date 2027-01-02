@@ -32,6 +32,8 @@ export PAGER=less
 export LESS=-FRX
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export AZURE_CORE_COLLECT_TELEMETRY=false
+# No update checks at HashiCorp
+export CHECKPOINT_DISABLE=1
 
 # The default path of sops differs on macOS
 if [ -z "${SOPS_AGE_KEY_FILE:-}" ] && [ -f "$HOME/.config/sops/age/keys.txt" ]; then
