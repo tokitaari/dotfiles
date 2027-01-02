@@ -39,6 +39,8 @@ fi
 
 # GitHub's Ubuntu image sets this, and it would win over the throwaway HOME
 unset XDG_CONFIG_HOME
+# Our shell configuration sets this, and the long diff of a dry run would wait for a key
+export PAGER=
 
 # A dry run leaves HOME untouched
 tmp="$(mktemp -d)"
