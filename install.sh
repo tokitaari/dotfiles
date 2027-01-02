@@ -8,6 +8,7 @@ AI=""
 PACKAGES=1
 ROOT=1
 DRY_RUN=0
+FAILED=""
 
 usage() {
   cat <<EOF
@@ -26,6 +27,48 @@ die() {
   printf 'ERROR: %s\n' "$*" >&2; exit 1
 }
 has() { command -v "$1" >/dev/null 2>&1; }
+
+# $1: what failed, for the list at the end. $2: the warning
+failed() {
+  FAILED="$FAILED${FAILED:+, }$1"
+  warn "$2"
+  check_disk
+}
+
+# A broken disk fails every later step, so stop at the first sign. The file must reach the disk, not only the cache.
+disk_works() {
+  local file="$HOME/.dotfiles-disk-test.$$" ok=1
+  { echo test >"$file" && sync && grep -q test "$file"; } 2>/dev/null || ok=0
+  rm -f "$file" 2>/dev/null || ok=0
+  [ "$ok" -eq 1 ]
+}
+
+check_disk() {
+  disk_works || die "Cannot write to $HOME any more, so this stops here. The disk may be full or broken. Back up your files, check the disk, then run this again."
+}
+
+# $1: folder, $2: GB needed. Without an answer from df, the install goes on.
+enough_space() {
+  local free
+  free="$(df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+  case "$free" in
+    '' | *[!0-9]*) return 0 ;;
+  esac
+  [ "$free" -ge $(($2 * 1024 * 1024)) ]
+}
+
+# Estimates for a first install. Homebrew's tools need most of it.
+check_space() {
+  local gb=1 dir
+  if [ "$PROFILE" = workstation ]; then gb=5; fi
+  # WSL reports the maximum size of its disk as free, even if the Windows drive behind it is full
+  for dir in "$HOME" /home/linuxbrew /opt/homebrew /mnt/c; do
+    if [ ! -d "$dir" ]; then continue; fi
+    if [ "$dir" = /mnt/c ] && ! is_wsl; then continue; fi
+    enough_space "$dir" "$gb" ||
+      die "Less than $gb GB free on the disk of $dir. Nothing was changed. Free some space, or use --no-packages for the configuration only."
+  done
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -293,7 +336,13 @@ install_native() {
       curl) if has curl; then continue; fi ;;
     esac
     # One by one, so a missing package does not abort everything
-    run_root "$pm" install -y -q "$pkg" </dev/null || warn "Not installed: $pkg"
+    if run_root "$pm" install -y -q "$pkg" </dev/null; then continue; fi
+    # RHEL-based distributions have some of them in EPEL only
+    if [ "$pm" = dnf ] && ! dnf -q list "$pkg" >/dev/null 2>&1; then
+      warn "Not in the package sources: $pkg"
+    else
+      failed "$pkg" "Not installed: $pkg"
+    fi
   done <"$list"
 }
 
@@ -308,7 +357,7 @@ find_brew() {
 }
 
 install_homebrew() {
-  local brew script
+  local brew script missing
   if ! brew="$(find_brew)"; then
     if [ "$ROOT" -eq 0 ]; then
       warn "Homebrew is missing and its installer needs root, skipping its packages"
@@ -320,7 +369,19 @@ install_homebrew() {
     brew="$(find_brew)" || die "Homebrew not found"
   fi
   eval "$("$brew" shellenv)"
-  "$brew" bundle --file="$REPO_DIR/packages/Brewfile" || warn "Some packages failed to install"
+  if ! "$brew" bundle --file="$REPO_DIR/packages/Brewfile"; then
+    missing="$(missing_formulae "$("$brew" --prefix)")"
+    failed "${missing:-Homebrew packages (see above)}" "Some Homebrew packages failed to install"
+  fi
+}
+
+# $1: Homebrew's folder. Prints the formulae of the Brewfile that are not there.
+missing_formulae() {
+  local pkg list=""
+  while read -r pkg; do
+    if [ ! -e "$1/opt/$pkg" ]; then list="$list${list:+, }$pkg"; fi
+  done < <(sed -n 's/^brew "\(.*\)"$/\1/p' "$REPO_DIR/packages/Brewfile")
+  printf '%s' "$list"
 }
 
 # Homebrew checks the SHA-256 of both. An existing installation stays as it is.
@@ -336,7 +397,7 @@ install_ai() {
       warn "Homebrew is missing, skipping $cask"; continue
     fi
     log "Installing $cask"
-    "$brew" install --cask "$cask" || warn "Could not install $cask"
+    "$brew" install --cask "$cask" || failed "$cask" "Could not install $cask"
   done
 }
 
@@ -350,7 +411,7 @@ install_compiler() {
       run_root dnf install -y -q gcc </dev/null || true
     fi
   fi
-  has cc || warn "No C compiler, so Neovim cannot build its syntax parsers"
+  has cc || failed "C compiler" "No C compiler, so Neovim cannot build its syntax parsers"
 }
 
 # Lombok for the Java language server of Neovim. Pinned in packages/lombok.sha256.
@@ -368,7 +429,7 @@ install_lombok() {
     mkdir -p "${file%/*}"
     mv "$tmp/$name" "$file"
   else
-    warn "Could not download Lombok, or its checksum is wrong"
+    failed Lombok "Could not download Lombok, or its checksum is wrong"
   fi
   rm -rf "$tmp"
 }
@@ -381,7 +442,7 @@ install_docker() {
     brew="$(find_brew)" || return 0
     log "Installing Docker and Colima"
     if ! "$brew" install colima docker docker-buildx docker-compose; then
-      warn "Could not install Docker"; return 0
+      failed Docker "Could not install Docker"; return 0
     fi
     # Docker does not search Homebrew's folder for its plugins
     mkdir -p "$HOME/.docker/cli-plugins"
@@ -408,10 +469,10 @@ install_docker() {
       # Compose 1 of Debian 12 is no "docker compose"
       *' ' | *' (none)' | 'docker-compose 1.'*) continue ;;
     esac
-    run_root apt-get install -y -q "$pkg" </dev/null || warn "Not installed: $pkg"
+    run_root apt-get install -y -q "$pkg" </dev/null || failed "$pkg" "Not installed: $pkg"
   done
   if ! has docker; then
-    warn "Could not install Docker"
+    failed Docker "Could not install Docker"
   elif ! docker compose version >/dev/null 2>&1; then
     warn "This distribution has no current Docker Compose"
   fi
@@ -430,7 +491,7 @@ install_linux_font() {
     unzip -q "$tmp/font.zip" '*.ttf' -d "$dir"
     if has fc-cache; then fc-cache -f "$dir"; fi
   else
-    warn "Could not download font"
+    failed "JetBrainsMono Nerd Font" "Could not download font"
   fi
   rm -rf "$tmp"
 }
@@ -466,14 +527,14 @@ install_linux_rio() {
     (cd "$tmp" && grep -F "  $file" "$list" | sha256sum -c --quiet -); then
     # Rio needs libxkbcommon-x11 under X11, which its packages do not declare either
     if has dnf; then
-      run_root dnf install -y -q "$tmp/$file" libxkbcommon-x11 </dev/null || warn "Could not install Rio"
+      run_root dnf install -y -q "$tmp/$file" libxkbcommon-x11 </dev/null || failed Rio "Could not install Rio"
     else
       chmod 755 "$tmp" # apt reads the file as its own user
       run_root apt-get update -q
-      run_root apt-get install -y -q "$tmp/$file" libxkbcommon-x11-0 </dev/null || warn "Could not install Rio"
+      run_root apt-get install -y -q "$tmp/$file" libxkbcommon-x11-0 </dev/null || failed Rio "Could not install Rio"
     fi
   else
-    warn "Could not download Rio, or its checksum is wrong"
+    failed Rio "Could not download Rio, or its checksum is wrong"
   fi
   rm -rf "$tmp"
 }
@@ -489,7 +550,7 @@ install_starship() {
   mkdir -p "$HOME/.local/bin"
   if ! script="$(curl -fsSL https://starship.rs/install.sh)" ||
     ! sh -c "$script" -- --yes --bin-dir "$HOME/.local/bin" >/dev/null; then
-    warn "Could not install starship, keeping the default prompt"
+    failed Starship "Could not install starship, keeping the default prompt"
   fi
 }
 
@@ -503,7 +564,7 @@ install_azure_cli() {
   if ! has uv; then
     if ! script="$(curl -fsSL https://astral.sh/uv/install.sh)" ||
       ! UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh -c "$script" >/dev/null; then
-      warn "Could not install uv, skipping Azure CLI"
+      failed "Azure CLI" "Could not install uv, skipping Azure CLI"
       return 0
     fi
   fi
@@ -512,7 +573,7 @@ install_azure_cli() {
   if ! uv venv --quiet --clear --python '>=3.10,<3.15' "$dir" ||
     ! uv --no-cache pip install --quiet --python "$dir" --prerelease allow 'azure-cli>=2.94' ||
     ! "$dir/bin/register-python-argcomplete" az >"$dir/az.completion.sh"; then
-    warn "Could not install Azure CLI"
+    failed "Azure CLI" "Could not install Azure CLI"
     return 0
   fi
   # Not "uv tool install": the az script from PyPI runs the first python in PATH
@@ -583,9 +644,12 @@ choose_ai
 if [ "$PROFILE" = workstation ]; then log "AI assistance: $AI"; fi
 
 if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+  check_space
+  check_disk
   case "$PROFILE" in
     workstation)
       install_homebrew
+      check_disk
       install_compiler
       install_lombok
       install_docker
@@ -632,4 +696,8 @@ if [ "$PROFILE" = workstation ]; then
   log "Install runtimes and cloud tools: mise install. Then start nvim, which installs its plugins, and open a file, which installs the language servers."
   if [ "$AI" != none ]; then log "Sign in to the AI tools yourself, see \"AI assistance\" in the README"; fi
   if is_wsl; then log "On Windows, also run windows/install.ps1"; fi
+fi
+if [ -n "$FAILED" ]; then
+  warn "The configuration is set up, but these failed: $FAILED. Run this again once the cause is fixed."
+  exit 1
 fi

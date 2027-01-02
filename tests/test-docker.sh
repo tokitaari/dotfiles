@@ -8,11 +8,12 @@ fi
 
 # Used by the functions
 # shellcheck disable=SC2034
-ROOT=1
-for name in log warn has run_root find_brew install_docker; do
+ROOT=1 FAILED=""
+for name in log warn die failed disk_works check_disk has run_root find_brew install_docker; do
   eval "$(awk -v start="$name() {" 'index($0, start) == 1 { found = 1 } found { print } found && /}$/ && (/^}/ || index($0, start) == 1) { exit }' "$repo/install.sh")"
 done
 install_docker
+test -z "$FAILED"
 docker --version
 docker compose version
 docker buildx version

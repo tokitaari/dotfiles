@@ -57,6 +57,27 @@ eval "$(grep '^without_windows()' install.sh)"
 test "$(without_windows '/usr/bin:/mnt/c/Program Files (x86)/CLI2/wbin:/mnt/data/bin:/mnt/d:/bin')" = /usr/bin:/mnt/data/bin:/bin
 echo "ok: Windows folders"
 
+# Too little space or a broken disk stops the installation
+eval "$(sed -n '/^disk_works()/,/^}/p; /^enough_space()/,/^}/p; /^missing_formulae()/,/^}/p' install.sh)"
+# shellcheck disable=SC2329 # enough_space calls it
+df() { printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 9 1 %s 1%% /\n' "$available"; }
+available=5242880
+enough_space / 5
+available=5242879
+if enough_space / 5; then exit 1; fi
+available=-
+enough_space / 5
+unset -f df
+tmp="$(mktemp -d)"
+HOME="$tmp" disk_works
+test -z "$(ls -A "$tmp")"
+if HOME="$tmp/missing" disk_works; then exit 1; fi
+mkdir -p "$tmp/opt/age"
+list="$(REPO_DIR=. missing_formulae "$tmp")"
+case ", $list," in *', age,'*) exit 1 ;; *', jdtls,'*) ;; *) exit 1 ;; esac
+rm -rf "$tmp"
+echo "ok: disk checks"
+
 # In a terminal, the user picks the profile. Detection wins in containers.
 if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containerenv ]; then
   tmp="$(mktemp -d)"
