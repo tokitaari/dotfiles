@@ -109,10 +109,10 @@ test "$(cat home/.age-recipient)" != "$old"
 test "$(grep -c '^AGE-SECRET-KEY-' "$HOME/$keys")" -eq 2
 grep '^AGE-SECRET-KEY-' "$HOME/$keys" | tail -n 1 >"$tmp/new"
 while IFS= read -r file; do
-  age -d -i "$tmp/new" "$file" | grep -qE '^plain-[12]$'
+  grep -qE '^plain-[12]$' <<<"$(age -d -i "$tmp/new" "$file")"
   fails age -d -i "$tmp/key" "$file"
 done < <(find home -name 'encrypted_*')
-SOPS_AGE_KEY_FILE="$tmp/new" sops decrypt home/dot_config/secrets/env.yaml | grep -q API_TOKEN
+grep -q API_TOKEN <<<"$(SOPS_AGE_KEY_FILE="$tmp/new" sops decrypt home/dot_config/secrets/env.yaml)"
 fails env HOME="$tmp/two" SOPS_AGE_KEY_FILE="$tmp/key" sops decrypt home/dot_config/secrets/env.yaml
 chezmoi apply --force
 chezmoi verify
