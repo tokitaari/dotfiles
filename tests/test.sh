@@ -41,6 +41,9 @@ fi
 unset XDG_CONFIG_HOME
 # Our shell configuration sets this, and the long diff of a dry run would wait for a key
 export PAGER=
+# mise would find the real configuration above this folder, and not trust it with a throwaway HOME
+MISE_CEILING_PATHS="$(dirname "$PWD")"
+export MISE_CEILING_PATHS
 
 # A dry run leaves HOME untouched
 tmp="$(mktemp -d)"
@@ -83,12 +86,13 @@ if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containe
       *) test "$(grep -c 'AI assistance' "$tmp/out")" -eq 0 ;;
     esac
   done
-  # Without a terminal, the last choice counts
+  # Without a terminal, the last choice counts, and a dry run knows the saved Git name
   mkdir -p "$tmp/.config/chezmoi"
   for profile in workstation server; do
-    printf '[data]\n    profile = "%s"\n' "$profile" >"$tmp/.config/chezmoi/chezmoi.toml"
+    printf '[data]\n    profile = "%s"\n    name = "Saved Name"\n' "$profile" >"$tmp/.config/chezmoi/chezmoi.toml"
     HOME="$tmp" ./install.sh --dry-run </dev/null >"$tmp/out"
     grep -q "Profile: $profile" "$tmp/out"
+    grep -q 'name = "Saved Name"' "$tmp/out"
   done
   rm -rf "$tmp"
   echo "ok: profile choice"

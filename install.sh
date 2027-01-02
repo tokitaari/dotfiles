@@ -586,6 +586,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   ensure_chezmoi "$tmp/bin"
+  # Start from the saved answers, such as the Git name, like a real run does
+  saved="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml"
+  if [ -f "$saved" ]; then cp "$saved" "$tmp/chezmoi.toml"; fi
   chezmoi --source "$REPO_DIR" --config "$tmp/chezmoi.toml" --persistent-state "$tmp/state.boltdb" \
     init --promptDefaults
   chezmoi --source "$REPO_DIR" --config "$tmp/chezmoi.toml" --persistent-state "$tmp/state.boltdb" diff
