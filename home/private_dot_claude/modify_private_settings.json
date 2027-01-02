@@ -1,0 +1,25 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Claude Code writes to this file too, so only add what is missing. Existing values win. */ -}}
+{{- $ours := include ".claude-settings.json" | fromJson -}}
+{{- $settings := dict -}}
+{{- if .chezmoi.stdin | trim }}{{ $settings = .chezmoi.stdin | fromJson }}{{ end -}}
+{{- $changed := false -}}
+{{- $env := dict -}}
+{{- if hasKey $settings "env" }}{{ $env = $settings.env }}{{ end -}}
+{{- range $name, $value := $ours.env -}}
+{{-   if not (hasKey $env $name) }}{{ $env = set $env $name $value }}{{ $changed = true }}{{ end -}}
+{{- end -}}
+{{- $permissions := dict -}}
+{{- if hasKey $settings "permissions" }}{{ $permissions = $settings.permissions }}{{ end -}}
+{{- $deny := list -}}
+{{- if hasKey $permissions "deny" }}{{ $deny = $permissions.deny }}{{ end -}}
+{{- range $ours.permissions.deny -}}
+{{-   if not (has . $deny) }}{{ $deny = append $deny . }}{{ $changed = true }}{{ end -}}
+{{- end -}}
+{{- if $changed -}}
+{{-   $settings = set $settings "env" $env -}}
+{{-   $settings = set $settings "permissions" (set $permissions "deny" $deny) -}}
+{{    $settings | toPrettyJson }}
+{{- else -}}
+{{    .chezmoi.stdin }}
+{{- end -}}

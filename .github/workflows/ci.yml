@@ -111,6 +111,12 @@ jobs:
           "${{ matrix.brew }}/brew" install neovim fd
       - name: Install the plugins and open one file per language
         run: ./tests/test-nvim.sh
+      # As install.sh does on request. Without an account, they can only print their version.
+      - name: Install the AI tools
+        run: |
+          "${{ matrix.brew }}/brew" install --cask claude-code copilot-cli
+          claude --version
+          copilot --version
 
   secrets:
     name: secrets (${{ matrix.runner }})

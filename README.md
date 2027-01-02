@@ -12,7 +12,7 @@ Every profile includes the Azure CLI.
 
 Existing dotfiles are backed up before they are replaced.
 
-**Roadmap:** opt-in AI assistance.
+Claude Code and GitHub Copilot are optional and off by default, see [AI assistance](#ai-assistance).
 
 ## Installation
 
@@ -41,6 +41,7 @@ The script shows what each choice installs and asks for one. `-Scope` skips the 
 | Settings | your own files, with backups as `<file>.bak-<timestamp>` | none, for anyone |
 
 - Both install Git, PowerShell 7, Starship, Azure CLI, [Rio](https://rioterm.com) and the JetBrainsMono Nerd Font. Programs that are already there are skipped.
+- "Only me" also asks for the optional [AI tools](#ai-assistance). `-Ai none`, `claude`, `copilot` or `claude,copilot` skips that question.
 - `-NoPackages` sets up your settings only. `-Uninstall -Scope <scope>` removes what the script installed and restores the files it replaced.
 - After `-Scope AllUsers`, run `-Scope CurrentUser` in a normal window for your own settings. It skips the programs that are already there. Other users can do the same, or keep the defaults of the programs.
 - Set your Git name and email with `git config --global user.name` and `user.email`. Line endings keep the default of Git for Windows.
@@ -85,6 +86,7 @@ session, Wayland or X11. WSL uses the terminal on the Windows side. An existing 
 
 | Option | Effect |
 |---|---|
+| `--ai <tools>` | `none`, `claude`, `copilot` or `claude,copilot`, see [AI assistance](#ai-assistance) |
 | `--no-root` | skips what needs root: the system packages, Docker on Linux, and Homebrew if it is missing |
 | `--no-packages` | sets up the configuration only and installs nothing but chezmoi |
 
@@ -172,6 +174,43 @@ Without the key, encrypted files are skipped and everything else works. Servers,
 - `chezmoi diff` leaves encrypted files out, so it does not print them. `chezmoi status` lists them.
 - In a fork, delete `home/.age-recipient`, `home/dot_config/secrets` and all `encrypted_*` files before `new-key`.
 
+## AI assistance
+
+Off by default, and for workstations only. `install.sh` and "only me" on Windows ask for one of four choices: none, Claude Code,
+GitHub Copilot, or both. Enter keeps the last choice, which is none at first. Without a terminal, nothing is asked.
+To change it later, run `./install.sh --ai claude,copilot` or `--ai none`. On Windows, "all users" never installs AI tools.
+
+| | Claude Code | GitHub Copilot |
+|---|---|---|
+| Installed by | Homebrew `claude-code`, Scoop | Homebrew `copilot-cli`, Scoop |
+| Sign in | run `claude` | run `copilot`, then `/login`. In Neovim, turn it on, then `:Copilot auth` |
+| In Neovim | `<leader>ac` opens it, `<leader>as` sends a selection | `<leader>ap` turns suggestions on and off, Tab accepts one |
+
+- **Copilot in Neovim is off at every start.** While it is on, it sends the code around the cursor as you type. It never gets
+  `.env` files, `.tfvars`, Terraform state, keys, or your SSH, Azure and secrets folders.
+- **Claude Code in Neovim** sees the open file and the selection, once you start it there.
+- Telemetry of both is off. Claude Code then has no Remote Control and no update check, so update it with `brew upgrade claude-code`
+  or `scoop update claude-code`. To allow all of it again, telemetry included, set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` to `""` in `~/.claude/settings.json`.
+- Without telemetry, Copilot in Neovim still asks GitHub for its feature settings when you turn it on, with an ID of your device.
+- The same file stops Claude Code from reading your age key, `~/.ssh`, `~/.azure`, `.env` files and Terraform state. This prevents
+  accidents only: [a program that Claude runs can still read them](https://code.claude.com/docs/en/permissions). Copilot CLI gets no such limit here.
+- Do not start either tool through `with-secrets`, because it would see every token.
+- `--ai none` removes the Neovim integration. The programs, your sign-ins and `~/.claude` stay. To remove the programs, use
+  `brew uninstall --cask claude-code copilot-cli`.
+
+### Data protection
+
+These settings do not make the tools GDPR compliant. That depends on your account and contract (as of January 2027):
+
+| Account | Used for training | Processing in the EU |
+|---|---|---|
+| Claude Pro, Max, Ultra | [if the setting in your account is on](https://code.claude.com/docs/en/data-usage) | no option found |
+| Claude Team, Enterprise, API | not by default | [through Amazon Bedrock or Google Cloud](https://claude.com/regional-compliance) with EU endpoints |
+| Copilot Free, Pro, Pro+ | [yes, unless you opt out](https://github.com/settings/copilot) | no option found |
+| Copilot Business, Enterprise | no | with [GitHub Enterprise Cloud data residency](https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/github-copilot-with-data-residency) |
+
+Do not use a personal plan for customer or personal data. This is a recommendation, not legal advice.
+
 ## Maintenance
 
 ```sh
@@ -184,7 +223,7 @@ prek install        # enable Git hooks
 Every push runs the same tests on Ubuntu, Debian, Rocky Linux and macOS, plus a gitleaks scan of the full history
 (see [ci.yml](.github/workflows/ci.yml)). Package installation is covered for the
 `server` profile on Debian, Rocky Linux and macOS only. `tests/test-nvim.sh` installs the Neovim plugins and opens
-one file per language, on Ubuntu and macOS. `tests/test-secrets.sh` creates, uses, restores and replaces a throwaway key
+one file per language, on Ubuntu and macOS. It also checks that Copilot stays off until you turn it on. `tests/test-secrets.sh` creates, uses, restores and replaces a throwaway key
 in a copy of the repository, also on both. `tests/test-cloud.sh` checks one small Terraform, Bicep, Ansible and Docker file,
 also on both, and deploys nothing. `tests/test-docker.sh` installs Docker on Debian and macOS, without starting it.
 `tests/test-windows.ps1` installs, checks and uninstalls both

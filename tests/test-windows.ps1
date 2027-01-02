@@ -55,10 +55,27 @@ function Test-CurrentUser {
     Assert 'the old file has a backup' { (Get-Content "$env:USERPROFILE\.config\starship.toml.bak-*") -eq '# old' }
     Assert 'PowerShell 7 loads the profile' { (pwsh -Command '(Get-Command gs).CommandType') -eq 'Function' }
 
+    Assert 'AI tools are off by default' { -not (Test-Path "$env:USERPROFILE\.claude") -and -not (Get-Command claude, copilot -CommandType Application -ErrorAction SilentlyContinue) }
+
     Invoke-Install -Scope CurrentUser
     Assert 'a second run works and makes no new backup' { $code -eq 0 -and @(Get-Item "$env:USERPROFILE\.config\starship.toml.bak-*").Count -eq 1 }
 
+    $claude = "$env:USERPROFILE\.claude\settings.json"
+    New-Item -ItemType Directory -Force (Split-Path $claude) | Out-Null
+    Set-Content $claude '{ "model": "opus", "permissions": { "deny": ["Read(x)"] } }'
+    Invoke-Install -Scope CurrentUser -Ai 'claude,copilot'
+    Assert 'AI tools install on request' { $code -eq 0 -and (claude --version) -match '\d' -and "$(copilot --version)" -match '\d' }
+    $settings = Get-Content -Raw $claude | ConvertFrom-Json
+    Assert 'Claude Code gets the privacy settings and keeps its own' {
+        $settings.model -eq 'opus' -and $settings.permissions.deny[0] -eq 'Read(x)' -and $settings.permissions.deny -contains 'Read(~/.ssh/**)' -and
+        $settings.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -eq '1'
+    }
+    $hash = (Get-FileHash $claude).Hash
+    Invoke-Install -Scope CurrentUser
+    Assert 'the AI choice is remembered and changes nothing twice' { $code -eq 0 -and (Get-FileHash $claude).Hash -eq $hash -and (Get-Content -Raw "$env:LOCALAPPDATA\dotfiles\install.json" | ConvertFrom-Json).ai -eq 'claude,copilot' }
+
     Invoke-Install -Scope CurrentUser -Uninstall
+    Assert 'uninstall removes the AI tools and restores the Claude Code settings' { -not (Test-Path "$env:USERPROFILE\scoop\apps\claude-code\current") -and -not (Test-Path "$env:USERPROFILE\scoop\apps\copilot-cli\current") -and (Get-Content -Raw $claude) -notmatch 'CLAUDE_CODE' }
     Assert 'uninstall works' { $code -eq 0 -and -not (Test-Path "$docs\PowerShell\profile.ps1") -and -not (Test-Path "$env:LOCALAPPDATA\rio\config.toml") -and -not (Test-Path "$env:USERPROFILE\scoop\apps\git\current") }
     Assert 'uninstall restores the old files' { (Get-Content "$env:USERPROFILE\.config\starship.toml") -eq '# old' -and (Get-Content $config)[0] -eq '[user]' }
 }
@@ -85,12 +102,15 @@ function Test-AllUsers {
     $machineDir = "$env:ProgramFiles\dotfiles"
     Invoke-Install -Scope AllUsers -NoPackages
     Assert 'all users without programs is refused' { $code -eq 1 }
+    Invoke-Install -Scope AllUsers -Ai claude
+    Assert 'all users with AI tools is refused' { $code -eq 1 }
     Invoke-Install -Scope AllUsers
     Assert 'all users installs' { $code -eq 0 }
     $files = "$env:ProgramFiles\PowerShell\7\pwsh.exe", "$env:ProgramFiles\Git\cmd\git.exe", "$env:ProgramFiles\starship\bin\starship.exe", "$env:ProgramFiles\Rio\rio.exe",
         "$env:ProgramFiles\Microsoft SDKs\Azure\CLI2\wbin\az.cmd", "$env:windir\Fonts\JetBrainsMonoNerdFont-Regular.ttf"
     foreach ($file in $files) { Assert "installed: $file" { Test-Path $file } }
     Assert 'only the list of programs is kept' { (Get-ChildItem $machineDir).Name -join ' ' -eq 'install.json' }
+    Assert 'all users installs no AI tools' { -not (Get-Command claude, copilot -CommandType Application -ErrorAction SilentlyContinue) }
     Assert 'the administrator gets no settings either' { -not (Test-Path "$env:LOCALAPPDATA\dotfiles") }
 
     Invoke-AsUser dotfilestest2 AfterAllUsers

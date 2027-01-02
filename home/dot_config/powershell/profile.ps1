@@ -3,6 +3,7 @@ function Test-Tool([string]$Name) { [bool](Get-Command $Name -CommandType Applic
 
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:AZURE_CORE_COLLECT_TELEMETRY = 'false'
+$env:COPILOT_TELEMETRY_DISABLED = 'true'
 $env:CHECKPOINT_DISABLE = '1'
 
 if (Test-Tool nvim) {

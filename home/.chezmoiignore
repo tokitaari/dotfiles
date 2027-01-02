@@ -6,6 +6,9 @@
 .config/atuin
 .config/powershell
 {{ end }}
+{{ if not (and (hasKey . "ai") (contains "claude" .ai)) }}
+.claude
+{{ end }}
 {{ if eq .profile "container" }}
 .config/starship.toml
 .config/tmux

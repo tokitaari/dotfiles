@@ -3,6 +3,7 @@
 #Requires -Version 5.1
 param(
     [ValidateSet('CurrentUser', 'AllUsers')][string]$Scope,
+    [string[]]$Ai, # none, claude, copilot, or claude,copilot
     [switch]$NoPackages,
     [switch]$DryRun,
     [switch]$Uninstall
@@ -21,7 +22,8 @@ $ProgressPreference = 'SilentlyContinue' # Downloads are very slow with it in 5.
 $repo = Split-Path -Parent $PSScriptRoot
 $dot = "$repo\home\dot_config"
 # Assigned first: 5.1 would pass the JSON array on as one object
-$packages = Get-Content -Raw "$repo\packages\windows.json" | ConvertFrom-Json
+$allPackages = Get-Content -Raw "$repo\packages\windows.json" | ConvertFrom-Json
+$packages = @($allPackages | Where-Object { -not $_.ai })
 # Programs and font for everyone, no settings. Only the list for -Uninstall is kept here.
 $machineDir = "$env:ProgramFiles\dotfiles"
 $userState = "$env:LOCALAPPDATA\dotfiles\install.json"
@@ -81,15 +83,36 @@ function Read-Scope {
         }
     }
 }
+
+# Off unless the user picks something, here or in an earlier run
+function Read-Ai {
+    $last = if ($script:state.ai) { $script:state.ai } else { 'none' }
+    if ($DryRun -or -not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $last }
+    $choices = 'none', 'claude', 'copilot', 'claude,copilot'
+    $default = [array]::IndexOf($choices, $last) + 1
+    Write-Host @"
+AI assistance, optional. It sends code to the provider, see "AI assistance" in the README:
+  1) none
+  2) Claude Code
+  3) GitHub Copilot
+  4) both
+"@
+    while ($true) {
+        $answer = (Read-Host "Choice [$default]").Trim()
+        if (-not $answer) { return $last }
+        if ($answer -match '^[1-4]$') { return $choices[[int]$answer - 1] }
+    }
+}
 #endregion
 
 #region State: what was installed, so that -Uninstall removes nothing else
 function Read-State([string]$Path) {
-    $state = @{ packages = @(); files = @() }
+    $state = @{ packages = @(); files = @(); ai = 'none' }
     if (Test-Path $Path) {
         $json = Get-Content -Raw $Path | ConvertFrom-Json
         $state.packages = @($json.packages)
         $state.files = @($json.files)
+        if ($json.ai) { $state.ai = $json.ai }
     }
     $state
 }
@@ -189,14 +212,15 @@ function Install-Scoop {
 }
 
 function Install-ForUser {
-    foreach ($package in $packages) {
+    $chosen = $script:state.ai -split ','
+    foreach ($package in $packages + @($allPackages | Where-Object { $_.ai -and $chosen -contains $_.ai })) {
         $app = Split-Path -Leaf $package.scoop
         $bucket = Split-Path -Parent $package.scoop
         $present = if ($package.type -eq 'font') {
             Test-Font HKLM, HKCU
         } else {
             (Test-Path "$scoop\apps\$app\current") -or (Get-Command $package.command -CommandType Application -ErrorAction SilentlyContinue) -or
-            (Get-Uninstall $package.display)
+            ($package.display -and (Get-Uninstall $package.display))
         }
         if ($present) {
             Write-Step "$($package.name) is already installed"
@@ -378,7 +402,48 @@ function Set-RioConfig {
     Remove-Item $file
 }
 
+# Claude Code writes to this file too, so only add what is missing. Existing values win.
+function Set-ClaudeConfig {
+    $target = "$userHome\.claude\settings.json"
+    $ours = Get-Content -Raw "$repo\home\.claude-settings.json" | ConvertFrom-Json
+    $settings = [pscustomobject]@{}
+    if (Test-Path $target) {
+        try {
+            $text = [IO.File]::ReadAllText($target)
+            if ($text.Trim()) { $settings = $text | ConvertFrom-Json }
+        } catch {
+            Write-Warning "Cannot read ${target}, so the privacy settings for Claude Code are missing"
+            $script:failed += 'Claude Code settings'
+            return
+        }
+    }
+    $changed = $false
+    foreach ($name in 'env', 'permissions') {
+        if (-not $settings.PSObject.Properties[$name]) { $settings | Add-Member NoteProperty $name ([pscustomobject]@{}) }
+    }
+    foreach ($variable in $ours.env.PSObject.Properties) {
+        if (-not $settings.env.PSObject.Properties[$variable.Name]) {
+            $settings.env | Add-Member NoteProperty $variable.Name $variable.Value
+            $changed = $true
+        }
+    }
+    $deny = @($settings.permissions.deny | Where-Object { $_ })
+    $missing = @($ours.permissions.deny | Where-Object { $deny -notcontains $_ })
+    if ($missing) {
+        $settings.permissions | Add-Member -Force NoteProperty deny ($deny + $missing)
+        $changed = $true
+    }
+    if (-not $changed) { return }
+    # The same problem with arrays as in Save-State
+    Remove-TypeData System.Array -ErrorAction SilentlyContinue
+    $file = "$env:TEMP\claude-settings.json"
+    [IO.File]::WriteAllText($file, ($settings | ConvertTo-Json -Depth 32), (New-Object Text.UTF8Encoding $false))
+    Copy-WithBackup $file $target
+    Remove-Item $file
+}
+
 function Set-UserConfig {
+    if (($script:state.ai -split ',') -contains 'claude') { Set-ClaudeConfig }
     Set-RioConfig
     Copy-WithBackup "$dot\starship.toml" "$userHome\.config\starship.toml"
     Copy-WithBackup "$dot\git\common" "$gitHome\.config\git\common"
@@ -426,11 +491,24 @@ function Undo-Machine {
 }
 #endregion
 
+# An array from a PowerShell prompt, one string with -File
+$Ai = @($Ai -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ } | Sort-Object -Unique)
+if ($Ai | Where-Object { $_ -notin 'none', 'claude', 'copilot' }) { Stop-Install 'Use -Ai none, claude, copilot, or "claude,copilot".' }
+if ($Ai.Count -gt 1 -and $Ai -contains 'none') { Stop-Install '-Ai none cannot be combined with a tool.' }
+
 if (-not $Scope) {
     if ($Uninstall) { Stop-Install 'Use -Uninstall together with -Scope CurrentUser or -Scope AllUsers.' }
     $Scope = Read-Scope
 } elseif ($DryRun) {
     Show-Choice $Scope 'chosen with -Scope'
+}
+$statePath = if ($Scope -eq 'AllUsers') { "$machineDir\install.json" } else { $userState }
+$state = Read-State $statePath
+if ($Scope -eq 'AllUsers') {
+    if ($Ai -and $Ai -ne 'none') { Stop-Install 'AI tools are for "only me". All users never installs them.' }
+} elseif (-not $Uninstall) {
+    $state.ai = if ($Ai) { $Ai -join ',' } else { Read-Ai }
+    Write-Step "AI assistance: $($state.ai)"
 }
 if ($DryRun) {
     Write-Step "Dry run for $Scope, nothing was changed"
@@ -446,9 +524,6 @@ if ($Scope -eq 'CurrentUser' -and $isAdmin) {
     Write-Warning "Running as administrator, installing only for $env:USERNAME. If that is not your own account, cancel and use a normal PowerShell window."
 }
 
-$statePath = if ($Scope -eq 'AllUsers') { "$machineDir\install.json" } else { $userState }
-$state = Read-State $statePath
-
 if ($Uninstall) {
     if (-not (Test-Path $statePath)) { Stop-Install "Nothing to uninstall: $statePath does not exist." }
     if ($Scope -eq 'AllUsers') {
@@ -457,7 +532,7 @@ if ($Uninstall) {
         Undo-Files
         Remove-GitInclude "$gitHome\.config\git\config"
         # Reverse order: Git last, because Scoop uses it
-        $installed = @($packages | Where-Object { $state.packages -contains $_.name })
+        $installed = @($allPackages | Where-Object { $state.packages -contains $_.name })
         [array]::Reverse($installed)
         foreach ($package in $installed) {
             if ($package.type -eq 'font') { Update-Font "$env:LOCALAPPDATA\Microsoft\Windows\Fonts" -Release }
@@ -480,6 +555,7 @@ if ($Uninstall) {
         }
         Set-UserConfig
         Save-State $statePath
+        if ($state.ai -ne 'none') { Write-Host 'Sign in to the AI tools yourself, see "AI assistance" in the README.' }
         Write-Host 'Open a new window to use the new programs and settings.'
         Write-Host "Rio opens the shell at the end of $rioConfig. After adding a WSL distribution, run this script again."
     }

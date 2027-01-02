@@ -50,6 +50,18 @@
     "sha256": "446EC114B2F2BD1753E7A700DD9BF97C4360C60C0D9C5DE651ABFF1F7B088D4D"
   },
   {
+    "name": "Claude Code",
+    "command": "claude",
+    "scoop": "main/claude-code",
+    "ai": "claude"
+  },
+  {
+    "name": "GitHub Copilot CLI",
+    "command": "copilot",
+    "scoop": "main/copilot-cli",
+    "ai": "copilot"
+  },
+  {
     "name": "JetBrainsMono Nerd Font",
     "scoop": "nerd-fonts/JetBrainsMono-NF",
     "type": "font",

@@ -55,13 +55,19 @@ if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containe
   else
     run=(script -qec "./install.sh --dry-run" /dev/null)
   fi
-  for choice in 1:workstation 2:server; do
+  # Second line: the AI question, which only workstations get. Enter means none.
+  for choice in '1\n:workstation' '1\n4:workstation' 2:server; do
     # The sleep keeps the terminal open until the choice is read
     (
-      echo "${choice%%:*}"
+      printf '%b\n' "${choice%%:*}"
       sleep 5
     ) | HOME="$tmp" "${run[@]}" >"$tmp/out"
     grep -q "Profile: ${choice#*:}" "$tmp/out"
+    case "$choice" in
+      *4:*) grep -q 'AI assistance: claude,copilot' "$tmp/out" ;;
+      1*) grep -q 'AI assistance: none' "$tmp/out" ;;
+      *) test "$(grep -c 'AI assistance' "$tmp/out")" -eq 0 ;;
+    esac
   done
   # Without a terminal, the last choice counts
   mkdir -p "$tmp/.config/chezmoi"
@@ -73,6 +79,35 @@ if command -v script >/dev/null && [ ! -f /.dockerenv ] && [ ! -f /run/.containe
   rm -rf "$tmp"
   echo "ok: profile choice"
 fi
+
+# AI tools: off by default, remembered when chosen, and never outside workstations
+tmp="$(mktemp -d)"
+ai() {
+  HOME="$tmp" ./install.sh --profile workstation --no-packages "$@" </dev/null >/dev/null
+  grep -q "^return { claude = $claude, copilot = $copilot }" "$tmp/.config/nvim/lua/config/ai.lua"
+}
+claude=false copilot=false
+ai
+test ! -e "$tmp/.claude"
+mkdir "$tmp/.claude"
+echo '{"model": "opus", "permissions": {"deny": ["Read(x)"]}}' >"$tmp/.claude/settings.json"
+copilot=true
+ai --ai copilot
+test "$(grep -c CLAUDE_CODE "$tmp/.claude/settings.json")" -eq 0
+claude=true
+ai --ai copilot,claude
+for text in '"model": "opus"' '"Read(x)"' '"Read(~/.ssh/\*\*)"' '"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"'; do
+  grep -q "$text" "$tmp/.claude/settings.json"
+done
+cp "$tmp/.claude/settings.json" "$tmp/before"
+ai
+cmp "$tmp/before" "$tmp/.claude/settings.json"
+claude=false copilot=false
+ai --ai none
+cmp "$tmp/before" "$tmp/.claude/settings.json"
+if HOME="$tmp" ./install.sh --profile server --ai claude --dry-run </dev/null >/dev/null 2>&1; then exit 1; fi
+rm -rf "$tmp"
+echo "ok: ai choice"
 
 for profile in workstation server container; do
   tmp="$(mktemp -d)"

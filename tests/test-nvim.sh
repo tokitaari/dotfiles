@@ -8,14 +8,25 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
-"$repo/install.sh" --profile workstation --no-packages </dev/null >/dev/null
-nvim --headless "+Lazy! restore" +qa >"$tmp/restore.log" 2>&1 || {
-  cat "$tmp/restore.log"
-  exit 1
+# $1: value for --ai
+setup() {
+  "$repo/install.sh" --profile workstation --no-packages --ai "$1" </dev/null >/dev/null
+  nvim --headless "+Lazy! restore" +qa >"$tmp/restore.log" 2>&1 || {
+    cat "$tmp/restore.log"
+    exit 1
+  }
+  # The plugins must match the lock file
+  cmp "$repo/home/dot_config/nvim/lazy-lock.json" "$HOME/.config/nvim/lazy-lock.json"
 }
-# The plugins must match the lock file
-cmp "$repo/home/dot_config/nvim/lazy-lock.json" "$HOME/.config/nvim/lazy-lock.json"
+
+setup none
+for plugin in claudecode.nvim copilot.lua; do
+  test ! -e "$HOME/.local/share/nvim/lazy/$plugin"
+done
 
 mkdir "$tmp/files"
 cd "$tmp/files"
 nvim --headless "+luafile $repo/tests/nvim.lua"
+
+setup claude,copilot
+nvim --headless "+luafile $repo/tests/nvim-ai.lua"

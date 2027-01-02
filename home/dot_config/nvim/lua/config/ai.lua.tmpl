@@ -1,0 +1,3 @@
+{{- $ai := "none" }}{{ if hasKey . "ai" }}{{ $ai = .ai }}{{ end -}}
+-- The AI tools chosen in install.sh. To change them, run it again with --ai.
+return { claude = {{ contains "claude" $ai }}, copilot = {{ contains "copilot" $ai }} }

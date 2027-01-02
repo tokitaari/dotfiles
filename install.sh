@@ -4,14 +4,16 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE=""
+AI=""
 PACKAGES=1
 ROOT=1
 DRY_RUN=0
 
 usage() {
   cat <<EOF
-Usage: ./install.sh [--profile workstation|server|container] [--no-root | --no-packages] [--dry-run]
+Usage: ./install.sh [--profile workstation|server|container] [--ai <tools>] [--no-root | --no-packages] [--dry-run]
   --profile      skip the question; without a terminal, the last or detected profile is used
+  --ai           none, claude, copilot, or claude,copilot; skips the question, workstations only
   --no-root      skip everything that needs root, install the rest into ~/.local
   --no-packages  configuration only, install nothing but chezmoi
   --dry-run      show the changes, install and change nothing
@@ -30,6 +32,15 @@ while [ $# -gt 0 ]; do
     --profile)
       [ $# -ge 2 ] || die "--profile requires a value"
       PROFILE="$2"; shift 2
+      ;;
+    --ai)
+      [ $# -ge 2 ] || die "--ai requires a value"
+      case "$2" in
+        none | claude | copilot | claude,copilot) AI="$2" ;;
+        copilot,claude) AI=claude,copilot ;;
+        *) die "Unknown value for --ai: $2 (none, claude, copilot, or claude,copilot)" ;;
+      esac
+      shift 2
       ;;
     --no-packages)
       PACKAGES=0; shift
@@ -79,6 +90,16 @@ last_profile() {
   case "$p" in
     workstation | server) echo "$p" ;;
     *) return 1 ;;
+  esac
+}
+
+# The same for the AI tools
+last_ai() {
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/chezmoi/chezmoi.toml" a=""
+  if [ -r "$f" ]; then a="$(sed -n 's/^ *ai = "\(.*\)"$/\1/p' "$f")"; fi
+  case "$a" in
+    claude | copilot | claude,copilot) echo "$a" ;;
+    *) echo none ;;
   esac
 }
 
@@ -189,6 +210,53 @@ choose_profile() {
   done
 }
 
+# Sets AI. Off unless the user picks something, here or in an earlier run.
+choose_ai() {
+  local last number=1 answer
+  if [ "$PROFILE" != workstation ]; then
+    case "$AI" in
+      '' | none) AI=none ;;
+      *) die "--ai is for the workstation profile only" ;;
+    esac
+    return 0
+  fi
+  [ -z "$AI" ] || return 0
+  last="$(last_ai)"
+  if [ ! -t 0 ]; then
+    AI="$last"; return 0
+  fi
+  case "$last" in
+    claude) number=2 ;;
+    copilot) number=3 ;;
+    claude,copilot) number=4 ;;
+  esac
+  cat <<'EOF'
+AI assistance, optional. It sends code to the provider, see "AI assistance" in the README:
+  1) none
+  2) Claude Code
+  3) GitHub Copilot
+  4) both
+EOF
+  while [ -z "$AI" ]; do
+    printf 'Choice [%s]: ' "$number"
+    read -r answer || die "No AI choice made"
+    case "${answer:-$number}" in
+      1 | none) AI=none ;;
+      2 | claude) AI=claude ;;
+      3 | copilot) AI=copilot ;;
+      4 | both) AI=claude,copilot ;;
+      *) echo "Please enter a number from 1 to 4." ;;
+    esac
+  done
+}
+
+has_ai() {
+  case ",$AI," in
+    *",$1,"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 run_root() {
   if [ "$(id -u)" -eq 0 ]; then
     "$@"
@@ -249,6 +317,23 @@ install_homebrew() {
   fi
   eval "$("$brew" shellenv)"
   "$brew" bundle --file="$REPO_DIR/packages/Brewfile" || warn "Some packages failed to install"
+}
+
+# Homebrew checks the SHA-256 of both. An existing installation stays as it is.
+install_ai() {
+  local brew tool cask
+  for tool in claude copilot; do
+    if ! has_ai "$tool" || has "$tool"; then continue; fi
+    case "$tool" in
+      claude) cask=claude-code ;;
+      copilot) cask=copilot-cli ;;
+    esac
+    if ! brew="$(find_brew)"; then
+      warn "Homebrew is missing, skipping $cask"; continue
+    fi
+    log "Installing $cask"
+    "$brew" install --cask "$cask" || warn "Could not install $cask"
+  done
 }
 
 # Neovim compiles its syntax parsers. On macOS, Homebrew brings the compiler.
@@ -433,7 +518,7 @@ backup() {
   for f in .bashrc .bash_profile .zshrc .zprofile .config/git/config .config/git/common .config/git/ignore \
     .config/shell/env.sh .config/shell/aliases.sh .config/shell/functions.sh .config/shell/cloud.sh \
     .config/starship.toml .config/tmux/tmux.conf .config/rio/config.toml .config/wezterm/wezterm.lua \
-    .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1; do
+    .config/mise/config.toml .config/atuin/config.toml .config/powershell/profile.ps1 .claude/settings.json; do
     if [ -e "$HOME/$f" ]; then
       mkdir -p "$dest/$(dirname "$f")"
       cp -pL "$HOME/$f" "$dest/$f"
@@ -470,6 +555,8 @@ case "$PROFILE" in
 esac
 log "Profile: $PROFILE"
 if [ "$ASKED" -eq 0 ]; then describe_profile "$PROFILE"; fi
+choose_ai
+if [ "$PROFILE" = workstation ]; then log "AI assistance: $AI"; fi
 
 if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
   case "$PROFILE" in
@@ -477,6 +564,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
       install_homebrew
       install_compiler
       install_docker
+      install_ai
       if [ "$(uname -s)" = Linux ] && ! is_wsl; then
         install_linux_font
         if has_desktop; then install_linux_rio; fi
@@ -488,7 +576,7 @@ if [ "$PACKAGES" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
   install_azure_cli
 fi
 
-export DOTFILES_PROFILE="$PROFILE"
+export DOTFILES_PROFILE="$PROFILE" DOTFILES_AI="$AI"
 
 if [ "$DRY_RUN" -eq 1 ]; then
   tmp="$(mktemp -d)"
@@ -514,5 +602,6 @@ fi
 log "Done. Start a new shell: exec \$SHELL -l"
 if [ "$PROFILE" = workstation ]; then
   log "Install runtimes and cloud tools: mise install. Then start nvim, which installs its plugins and language servers."
+  if [ "$AI" != none ]; then log "Sign in to the AI tools yourself, see \"AI assistance\" in the README"; fi
   if is_wsl; then log "On Windows, also run windows/install.ps1"; fi
 fi

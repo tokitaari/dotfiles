@@ -5,6 +5,14 @@
 {{- if not (has $profile (list "workstation" "server" "container")) -}}
 {{-   fail (printf "Unknown profile: %s" $profile) -}}
 {{- end -}}
+{{- /* AI tools: off unless chosen in install.sh, and on workstations only */ -}}
+{{- $ai := "none" -}}
+{{- if hasKey . "ai" }}{{ $ai = .ai }}{{ end -}}
+{{- with env "DOTFILES_AI" }}{{ $ai = . }}{{ end -}}
+{{- if ne $profile "workstation" }}{{ $ai = "none" }}{{ end -}}
+{{- if not (has $ai (list "none" "claude" "copilot" "claude,copilot")) -}}
+{{-   fail (printf "Unknown AI tools: %s" $ai) -}}
+{{- end -}}
 {{- $name := promptStringOnce . "name" "Git name" "" -}}
 {{- $email := promptStringOnce . "email" "Git email" "" -}}
 
@@ -36,6 +44,7 @@ useBuiltinAge = true
 
 [data]
     profile = {{ $profile | quote }}
+    ai = {{ $ai | quote }}
     name = {{ $name | quote }}
     email = {{ $email | quote }}
     secrets = {{ $secrets }}

@@ -19,6 +19,9 @@ local function extra(name)
 	return { import = "lazyvim.plugins.extras." .. name }
 end
 
+-- Written by chezmoi from the choice in install.sh
+local ai = require("config.ai")
+
 require("lazy").setup({
 	spec = {
 		{ "LazyVim/LazyVim", import = "lazyvim.plugins" },
@@ -33,6 +36,8 @@ require("lazy").setup({
 		extra("lang.terraform"),
 		extra("lang.typescript"),
 		extra("lang.yaml"),
+		ai.claude and extra("ai.claudecode") or {},
+		ai.copilot and extra("ai.copilot") or {},
 		{ import = "plugins" },
 	},
 	defaults = { version = false },
